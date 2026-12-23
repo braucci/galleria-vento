@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galleria del vento virtuale</title>
+<meta name="claude:search" content="Galleria del vento virtuale per profili alari NACA a 4 e 5 cifre, in italiano. Si imposta il profilo, l'incidenza, la velocità e la corda e si osservano il campo di moto calcolato con un solutore lattice-Boltzmann con modello LES, lo strato limite, la separazione e lo stallo. Mostra Cl, Cd, efficienza, portanza e resistenza, la polare, la curva di portanza e la distribuzione di pressione. Simulatore aerodinamico CFD didattico, wind tunnel, soufflerie.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Banco strumenti scuro: galleria a tutta larghezza con misure a lato, poi comandi, poi grafici. */
+:root{
+  color-scheme:dark;
+  --bg:#060a10; --panel:#0c131c; --panel2:#111b27; --line:#1d2a3a; --line2:#2a3c52;
+  --ink:#e7eef5; --muted:#8fa2b4; --faint:#5d7084;
+  --teal:#6df0d2; --gold:#f7c873; --rose:#ff8a8a; --blue:#6fb1ff;
+  --disp:"Fraunces",Georgia,serif; --ui:"Space Grotesk",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui);font-size:15px;line-height:1.45}
+body{background:
+  radial-gradient(1200px 500px at 20% -10%,rgba(109,240,210,.06),transparent 60%),
+  linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px) 0 0/100% 32px,
+  linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px) 0 0/32px 100%,var(--bg)}
+.app{max-width:1720px;margin:0 auto;padding:18px clamp(16px,2.4vw,34px) 44px;display:grid;gap:16px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* intestazione */
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 28px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.top h1{font-family:var(--disp);font-weight:600;font-size:clamp(1.5rem,2.6vw,2.15rem);letter-spacing:-.01em;margin:0;line-height:1.1;text-wrap:balance}
+.top h1 em{font-style:italic;font-weight:400;color:var(--teal)}
+.top .sub{color:var(--muted);margin:.3rem 0 0;font-size:.93rem}
+.who{text-align:right;font-size:.9rem;color:var(--muted);line-height:1.35}
+.who b{display:block;color:var(--ink);font-weight:600;font-size:1rem}
+.who span{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+@media(max-width:720px){.who{text-align:left}}
+
+/* galleria + misure */
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:16px;align-items:start}
+@media(max-width:1120px){.stage{grid-template-columns:1fr}}
+.tunnel{position:relative;aspect-ratio:2.4/1;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:#04070c;min-width:0}
+.tunnel canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tunnel:fullscreen{aspect-ratio:auto;border-radius:0}
+.hud{position:absolute;pointer-events:none;font-family:var(--mono);font-size:.76rem;line-height:1.5;color:var(--ink);text-shadow:0 1px 3px #000}
+.hud.tl{left:12px;top:10px}.hud.tr{right:12px;top:10px;text-align:right}.hud.bl{left:12px;bottom:10px;color:var(--muted)}.hud.br{right:12px;bottom:10px;text-align:right}
+.hud b{font-family:var(--ui);font-weight:600;font-size:.95rem;letter-spacing:.01em}
+.hud.tl,.hud.bl,.hud.br{background:rgba(4,7,12,.55);padding:4px 8px;border-radius:6px}
+@media(max-width:640px){.hud.br,.hud.bl{display:none}.hud{font-size:.66rem}}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;border:1px solid currentColor;font-family:var(--ui);font-weight:600;font-size:.8rem;background:rgba(4,7,12,.72)}
+.chip.ok{color:var(--teal)}.chip.warn{color:var(--gold)}.chip.bad{color:var(--rose)}
+.legend{display:flex;gap:6px;align-items:center;justify-content:flex-end;color:var(--muted);font-size:.7rem}
+.legend canvas{position:static;width:150px;height:9px;border-radius:2px;border:1px solid var(--line2)}
+.keys{display:flex;gap:10px;justify-content:flex-end;margin-top:4px;font-size:.7rem;color:var(--muted)}
+.keys i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.nogl{position:absolute;left:50%;bottom:14%;transform:translateX(-50%);max-width:min(560px,86%);background:rgba(12,19,28,.94);border:1px solid var(--gold);color:var(--ink);padding:10px 14px;border-radius:8px;font-size:.85rem;display:none}
+
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:6px 12px;cursor:pointer;color:var(--muted);font-weight:500;border-right:1px solid var(--line2)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--teal);color:#04120f;font-weight:600}
+.tog{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);font-size:.9rem;white-space:nowrap}
+.tog input{accent-color:var(--teal);width:15px;height:15px;margin:0}
+.btn{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--teal);color:var(--teal)}
+.btn.pri{background:var(--teal);border-color:var(--teal);color:#04120f;font-weight:600}
+.bar .sp{flex:1 1 0}
+.bar label.z{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+.bar select{background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:5px 8px}
+input[type=range]{accent-color:var(--teal);width:100%;min-width:0;height:22px;margin:0}
+
+/* pannelli */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.card h2{font-family:var(--mono);font-size:.72rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:0 0 12px}
+.card h2 .sym{text-transform:none;letter-spacing:.02em;font-size:.86rem}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tile{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.tile small{display:block;color:var(--muted);font-size:.74rem}
+.tile b{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.32rem;font-weight:600;letter-spacing:-.01em}
+.tile b.t{color:var(--teal)}.tile b.g{color:var(--gold)}
+.tile i{font-style:normal;color:var(--muted);font-size:.74rem;font-family:var(--mono);display:block;overflow-wrap:anywhere}
+.tile.wide{grid-column:1/-1}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:12px 0 0;font-size:.86rem}
+dl.kv dt{color:var(--muted)}dl.kv dd{margin:0;text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:.84rem;margin:10px 0 0;min-height:2.6em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px}
+.row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.6fr) 78px auto;gap:8px;align-items:center;margin-bottom:8px}
+.row label{font-size:.9rem;color:var(--ink);overflow-wrap:anywhere}
+.row label small{color:var(--muted);display:block;font-size:.74rem}
+.row input[type=number],.naca input{background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:5px 6px;width:100%;font-family:var(--mono);font-size:.88rem;text-align:right}
+.row .u{color:var(--muted);font-size:.8rem;font-family:var(--mono);min-width:2.4em}
+.row.off{opacity:.42}
+.naca{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.naca span{font-family:var(--mono);font-weight:600;color:var(--teal)}
+.naca input{text-align:left;font-size:1.05rem;letter-spacing:.12em;padding:7px 10px}
+.err{color:var(--rose);font-size:.82rem;min-height:1.3em;margin:4px 0 6px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px}
+.presets button{background:transparent;border:1px solid var(--line2);border-radius:99px;padding:3px 10px;cursor:pointer;font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.presets button:hover,.presets button[aria-pressed="true"]{border-color:var(--teal);color:var(--teal)}
+#prev{width:100%;height:92px;display:block;margin-bottom:10px;border:1px solid var(--line);border-radius:8px;background:#070c13}
+.derived{display:flex;flex-wrap:wrap;gap:6px 14px;font-family:var(--mono);font-size:.8rem;color:var(--muted);margin-top:6px}
+.derived b{color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:760px){.charts{grid-template-columns:1fr 1fr}}
+@media(min-width:1500px){.charts{grid-template-columns:repeat(4,1fr)}}
+.chart canvas{width:100%;height:270px;display:block}
+.chart .cap{color:var(--muted);font-size:.8rem;margin:6px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+/* note sul modello */
+details.doc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 18px}
+details.doc summary{cursor:pointer;padding:14px 0;font-family:var(--disp);font-size:1.15rem;font-weight:600}
+details.doc .body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:6px 34px;padding-bottom:16px}
+details.doc h3{font-family:var(--mono);font-size:.74rem;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin:14px 0 6px}
+details.doc p,details.doc li{color:#c9d5e0;font-size:.92rem;max-width:68ch;margin:.35em 0}
+details.doc ul,details.doc ol{padding-left:1.15em;margin:.3em 0}
+details.doc .eq{overflow-x:auto;padding:4px 0;color:var(--ink)}
+footer{color:var(--faint);font-size:.8rem;display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px}
+footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<header class="top">
+  <div>
+    <h1>Galleria del vento <em>virtuale</em></h1>
+    <p class="sub">Profili NACA a 4 e 5 cifre · flusso esterno a pannelli, strato limite integrale e campo lattice-Boltzmann con LES</p>
+  </div>
+  <div class="who">
+    <span>Laboratorio di Costruzioni Aeronautiche</span>
+    <b>Prof. Ing. Biagio Raucci</b>
+    ITIS «E. Majorana» · Somma Vesuviana (NA)
+  </div>
+</header>
+
+<section class="stage">
+  <div>
+    <div class="tunnel" id="tunnel">
+      <canvas id="gl"></canvas>
+      <canvas id="ov"></canvas>
+      <div class="hud tl"><b id="hName">NACA 2412</b><br><span id="hCond"></span></div>
+      <div class="hud tr"><span class="chip ok" id="hChip">Flusso attaccato</span></div>
+      <div class="hud bl" id="hBL">V∞ →</div>
+      <div class="hud br">
+        <div class="legend" id="legend"><span id="lgA"></span><canvas id="lg" width="150" height="9"></canvas><span id="lgB"></span></div>
+        <div class="keys" id="keys"><span><i style="background:var(--teal)"></i>laminare</span><span><i style="background:var(--gold)"></i>turbolento</span><span><i style="background:var(--rose)"></i>separato</span><span>spessore ×4</span></div>
+        <div style="margin-top:4px;color:var(--faint);font-size:.66rem">Prof. Ing. B. Raucci · ITIS «E. Majorana»</div>
+      </div>
+      <div class="nogl" id="nogl"></div>
+    </div>
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Grandezza visualizzata" id="modes">
+        <button type="button" data-m="0" aria-pressed="true">Fumo</button><button type="button" data-m="1" aria-pressed="false">Velocità</button><button type="button" data-m="2" aria-pressed="false">Pressione</button><button type="button" data-m="3" aria-pressed="false">Vorticità</button>
+      </div>
+      <label class="tog"><input type="checkbox" id="c_smoke" checked>Filetti di fumo</label>
+      <label class="tog"><input type="checkbox" id="c_pulse" checked>a impulsi</label>
+      <label class="tog"><input type="checkbox" id="c_bl" checked>Strato limite</label>
+      <label class="tog"><input type="checkbox" id="c_cp">Pressioni sul profilo</label>
+      <label class="tog"><input type="checkbox" id="c_forces" checked>Forze</label>
+      <span class="sp"></span>
+      <label class="z">Zoom <input type="range" id="r_zoom" min="1" max="4" step="0.05" value="2" style="width:110px"></label>
+      <select id="s_quality" aria-label="Risoluzione della griglia"><option value="fast">Griglia rapida</option><option value="std" selected>Griglia standard</option><option value="fine">Griglia fine</option></select>
+      <button class="btn" type="button" id="b_pause">Pausa</button>
+      <button class="btn" type="button" id="b_reset">Riavvia il flusso</button>
+      <button class="btn" type="button" id="b_full">Schermo intero</button>
+    </div>
+  </div>
+
+  <aside class="card" aria-live="polite">
+    <h2>Misure</h2>
+    <div class="tiles">
+      <div class="tile"><small>Coeff. di portanza</small><b class="t" id="o_cl">–</b><i>C<sub>l</sub></i></div>
+      <div class="tile"><small>Coeff. di resistenza</small><b class="g" id="o_cd">–</b><i>C<sub>d</sub></i></div>
+      <div class="tile"><small>Efficienza</small><b id="o_e">–</b><i>E = C<sub>l</sub>/C<sub>d</sub></i></div>
+      <div class="tile"><small>Momento a c/4</small><b id="o_cm">–</b><i>C<sub>m</sub></i></div>
+      <div class="tile"><small>Portanza L</small><b class="t" id="o_L">–</b><i id="o_Lk">–</i></div>
+      <div class="tile"><small>Resistenza D</small><b class="g" id="o_D">–</b><i id="o_Dk">–</i></div>
+    </div>
+    <dl class="kv">
+      <dt>Transizione dorso</dt><dd id="o_xtu">–</dd>
+      <dt>Transizione ventre</dt><dd id="o_xtl">–</dd>
+      <dt>Separazione</dt><dd id="o_sep">–</dd>
+      <dt>C<sub>l,max</sub> · α di stallo</dt><dd id="o_max">–</dd>
+      <dt>V di stallo (L attuale)</dt><dd id="o_vs">–</dd>
+    </dl>
+    <p class="note" id="o_note"></p>
+  </aside>
+</section>
+
+<section class="cards">
+  <div class="card">
+    <h2>Profilo</h2>
+    <canvas id="prev" aria-label="Anteprima del profilo"></canvas>
+    <div class="naca">
+      <span>NACA</span>
+      <input id="t_naca" inputmode="numeric" maxlength="5" value="2412" placeholder="mod." aria-label="Sigla NACA a 4 o 5 cifre" autocomplete="off">
+      <button class="btn pri" type="button" id="b_naca">Applica</button>
+    </div>
+    <div class="err" id="e_naca"></div>
+    <div class="presets" id="presets"></div>
+    <div class="row" id="row_m"><label for="r_m">Freccia massima <small>m, in % della corda</small></label><input type="range" id="r_m" min="0" max="9.5" step="0.1"><input type="number" id="n_m" min="0" max="9.5" step="0.1"><span class="u">%</span></div>
+    <div class="row" id="row_p"><label for="r_p">Posizione della freccia <small>p, in % della corda</small></label><input type="range" id="r_p" min="10" max="90" step="1"><input type="number" id="n_p" min="10" max="90" step="1"><span class="u">%</span></div>
+    <div class="row"><label for="r_t">Spessore massimo <small>t, in % della corda</small></label><input type="range" id="r_t" min="4" max="30" step="0.1"><input type="number" id="n_t" min="4" max="30" step="0.1"><span class="u">%</span></div>
+    <div class="derived" id="d_geo"></div>
+  </div>
+
+  <div class="card">
+    <h2>Condizioni di prova</h2>
+    <div class="row"><label for="r_alpha">Incidenza <small>α</small></label><input type="range" id="r_alpha" min="-10" max="25" step="0.1"><input type="number" id="n_alpha" min="-10" max="25" step="0.1"><span class="u">°</span></div>
+    <div class="row"><label for="r_V">Velocità <small>V∞ = <span id="d_ms"></span> m/s</small></label><input type="range" id="r_V" min="20" max="360" step="1"><input type="number" id="n_V" min="20" max="360" step="1"><span class="u">km/h</span></div>
+    <div class="row"><label for="r_c">Corda <small>c</small></label><input type="range" id="r_c" min="0.1" max="3" step="0.05"><input type="number" id="n_c" min="0.1" max="3" step="0.05"><span class="u">m</span></div>
+    <div class="row"><label for="r_S">Superficie alare <small>S</small></label><input type="range" id="r_S" min="1" max="40" step="0.5"><input type="number" id="n_S" min="1" max="40" step="0.5"><span class="u">m²</span></div>
+    <div class="row"><label for="r_z">Quota <small>aria tipo ISA</small></label><input type="range" id="r_z" min="0" max="8000" step="100"><input type="number" id="n_z" min="0" max="8000" step="100"><span class="u">m</span></div>
+    <div class="row"><label for="r_trip">Transizione forzata <small>x/c del turbolatore · 100 = libera</small></label><input type="range" id="r_trip" min="1" max="100" step="1"><input type="number" id="n_trip" min="1" max="100" step="1"><span class="u">%</span></div>
+    <label class="tog" style="margin-top:4px"><input type="checkbox" id="c_lock">Mantieni costante la portanza L al variare di V</label>
+    <div class="derived" id="d_cond"></div>
+  </div>
+
+  <div class="card">
+    <h2>Cosa osservare</h2>
+    <ol style="margin:0;padding-left:1.2em;color:#c9d5e0;font-size:.92rem;display:grid;gap:7px">
+      <li>Aumenta α oltre 12°: il punto di separazione risale dal bordo d'uscita, i filetti si staccano dal dorso e la scia diventa instazionaria. Oltre C<sub>l,max</sub> la portanza crolla.</li>
+      <li>Con il fumo a impulsi, i tratti si allungano dove il flusso accelera (dorso, vicino al bordo d'attacco) e si accorciano dove rallenta.</li>
+      <li>Confronta NACA 0006, 0012 e 4415 alla stessa α: stallo di bordo d'attacco brusco sul profilo sottile, graduale sul profilo spesso.</li>
+      <li>Riduci V e c fino a Re ≈ 2·10⁵: la transizione arretra, C<sub>d</sub> cresce, C<sub>l,max</sub> si abbassa.</li>
+      <li>Porta il turbolatore al 5% della corda: strato limite turbolento quasi ovunque, attrito maggiore.</li>
+      <li>Attiva «Mantieni costante la portanza» e riduci V: α cresce fino alla velocità di stallo.</li>
+    </ol>
+    <div class="acts">
+      <button class="btn" type="button" id="b_ref">Fissa la polare come riferimento</button>
+      <button class="btn" type="button" id="b_copy">Copia la polare (CSV)</button>
+    </div>
+    <p class="note" id="o_act" style="min-height:1.3em"></p>
+  </div>
+</section>
+
+<section class="charts">
+  <div class="card chart"><h2>Curva di portanza <span class="sym">C<sub>l</sub>(α)</span></h2><canvas id="g_cl"></canvas><p class="cap">Tratteggiata: soluzione potenziale (non viscosa). La differenza è l'effetto dello strato limite.</p></div>
+  <div class="card chart"><h2>Polare <span class="sym">C<sub>l</sub> – C<sub>d</sub></span></h2><canvas id="g_pol"></canvas><p class="cap">La tangente dall'origine individua l'efficienza massima.</p></div>
+  <div class="card chart"><h2>Distribuzione di pressione</h2><canvas id="g_cp"></canvas><p class="cap">Asse verticale −C<sub>p</sub>: la depressione sul dorso è verso l'alto. T = transizione, S = separazione.</p></div>
+  <div class="card chart"><h2>Efficienza <span class="sym">E(α)</span></h2><canvas id="g_e"></canvas><p class="cap">E = C<sub>l</sub>/C<sub>d</sub> del profilo (allungamento infinito).</p></div>
+</section>
+
+<details class="doc">
+  <summary>Modello fisico e numerico</summary>
+  <div class="body">
+    <div>
+      <h3>1 · Geometria</h3>
+      <p>Profili NACA a 4 cifre (freccia m, posizione p, spessore t, anche con valori non interi) e a 5 cifre (linee medie 210–250 e riflesse 221–251). Distribuzione di spessore con bordo d'uscita chiuso, 160 pannelli con addensamento a coseno.</p>
+      <h3>2 · Flusso esterno: metodo a pannelli</h3>
+      <p>Metodo di Hess–Smith: sorgenti di intensità costante su ogni pannello e una distribuzione di vortici uniforme, con la condizione di Kutta al bordo d'uscita. La matrice d'influenza dipende solo dalla geometria: si fattorizza (LU) una volta e ogni incidenza costa una sostituzione. Dalla velocità tangenziale si ottiene la pressione:</p>
+      <div class="eq tex">C_p = 1-\left(\frac{U_e}{V_\infty}\right)^2 ,\qquad C_{l,\text{pot}} = \frac{2\,\Gamma}{V_\infty\,c}</div>
+      <h3>3 · Strato limite integrale</h3>
+      <p>Dal punto di ristagno, su dorso e ventre, si integra l'equazione di von Kármán. Tratto laminare con il metodo di Thwaites:</p>
+      <div class="eq tex">\theta^2(s)=\frac{0{,}45\,\nu}{U_e^6}\int_0^s U_e^5\,ds ,\qquad \lambda=\frac{\theta^2}{\nu}\frac{dU_e}{ds}</div>
+      <p>La separazione laminare avviene per λ ≤ −0,09 (bolla e riattacco turbolento). La transizione naturale segue il criterio di Michel:</p>
+      <div class="eq tex">Re_\theta \ge 1{,}174\left(1+\frac{22400}{Re_x}\right)Re_x^{0{,}46}</div>
+      <p>Tratto turbolento con il metodo dell'entrainment di Head e l'attrito di Ludwieg–Tillmann:</p>
+      <div class="eq tex">\frac{d\theta}{ds}+(H+2)\frac{\theta}{U_e}\frac{dU_e}{ds}=\frac{c_f}{2},\qquad \frac{1}{U_e}\frac{d(U_e\theta H_1)}{ds}=0{,}0306\,(H_1-3)^{-0{,}6169}</div>
+      <div class="eq tex">c_f = 0{,}246\cdot 10^{-0{,}678H}\,Re_\theta^{-0{,}268}</div>
+      <p>La separazione turbolenta è posta dove il fattore di forma raggiunge H = 2,4. Lo stallo di bordo d'attacco è governato dal salto di pressione fra picco di depressione e bordo d'uscita (regola di Valarezo–Chin, funzione di Re).</p>
+    </div>
+    <div>
+      <h3>4 · Coefficienti aerodinamici</h3>
+      <p>Resistenza di profilo dalla formula di Squire–Young, sommata sui due lati:</p>
+      <div class="eq tex">C_d = 2\sum_{\text{dorso, ventre}} \frac{\theta_{TE}}{c}\left(\frac{U_{e,TE}}{V_\infty}\right)^{\frac{H_{TE}+5}{2}} + C_{d,\text{sep}}</div>
+      <p>Portanza con la relazione di Kirchhoff–Helmholtz, dove f è l'ascissa del punto di separazione, k<sub>v</sub> la correzione per lo spessore di spostamento e h<sub>w</sub> l'altezza della regione separata al bordo d'uscita:</p>
+      <div class="eq tex">C_l = C_{l,\text{pot}}\;k_v\left(\frac{1+\sqrt{f}}{2}\right)^{2}\frac{1}{1+2{,}5\,h_w/c}</div>
+      <p>In separazione completa portanza e resistenza tendono alla forza normale di Hoerner per la lastra piana.</p>
+      <h3>5 · Campo di moto: lattice-Boltzmann con LES</h3>
+      <p>Il campo animato è la soluzione instazionaria delle equazioni di Navier–Stokes debolmente comprimibili, ottenuta con un solutore lattice-Boltzmann D2Q9 su GPU. Collisione regolarizzata e viscosità di sottogriglia di Smagorinsky:</p>
+      <div class="eq tex">f_i(\mathbf{x}+\mathbf{c}_i,t+1)=f_i^{eq}+\left(1-\frac{1}{\tau}\right)f_i^{(1)},\qquad \nu+\nu_t = c_s^2\left(\tau-\tfrac12\right),\quad \nu_t=(C_s\Delta)^2\,|S|</div>
+      <p>La griglia non risolve lo strato limite al Reynolds reale (spessore inferiore a una cella). Per questo la parete usa un modello di parete a scorrimento: nelle celle adiacenti al profilo la velocità tangenziale è vincolata al valore fornito dallo strato limite integrale finché questo è attaccato; a valle del punto di separazione la parete torna aderente e il distacco, la scia e il rilascio dei vortici sono calcolati dal solutore.</p>
+      <h3>6 · Limiti di validità</h3>
+      <ul>
+        <li>Flusso bidimensionale e incomprimibile (M &lt; 0,3): ala di allungamento infinito, senza resistenza indotta.</li>
+        <li>I coefficienti provengono dai punti 2–4. Rispetto ai dati sperimentali NACA a Re = 3·10⁶ lo scarto tipico su C<sub>l,max</sub> è del 10%; pendenza della retta di portanza, incidenza di portanza nulla e C<sub>d</sub> minimo entro pochi punti percentuali.</li>
+        <li>Il campo lattice-Boltzmann ha un Reynolds di griglia limitato e pareti della vena a 1,7 corde dal profilo: è una rappresentazione qualitativa coerente con il modello di strato limite, non una misura.</li>
+        <li>Oltre lo stallo i valori sono indicativi: non c'è isteresi.</li>
+      </ul>
+    </div>
+  </div>
+</details>
+
+<footer>
+  <span>Prof. Ing. Biagio Raucci · ITIS «E. Majorana», Somma Vesuviana (NA) · Costruzioni Aeronautiche</span>
+  <span>Principio di funzionamento ispirato al simulatore <a href="https://brevet.initiation.aero/soufflerie/">Soufflerie</a> del corso BIA. Modello e codice riscritti da zero.</span>
+</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script>
+/* ============================================================================
+   NUCLEO AERODINAMICO — indipendente dall'interfaccia, verificabile in Node.
+   Unità adimensionali: corda c = 1, velocità asintotica V∞ = 1.
+   1) geometria NACA a 4 e 5 cifre
+   2) flusso esterno: metodo a pannelli di Hess–Smith (sorgenti + vortice, Kutta)
+   3) strato limite integrale: Thwaites (laminare), Michel (transizione),
+      Head + Ludwieg–Tillmann (turbolento), criteri di separazione
+   4) coefficienti: Squire–Young (Cd), Kirchhoff–Helmholtz (Cl in separazione)
+   ========================================================================== */
+const Aero = (() => {
+  'use strict';
+  const DEG = Math.PI / 180;
+
+  /* ---------- 1. Geometria ------------------------------------------------ */
+  const FIVE = { // linea media NACA a 5 cifre (Cl di progetto 0,3)
+    std: { 1: [0.0580, 361.400], 2: [0.1260, 51.640], 3: [0.2025, 15.957], 4: [0.2900, 6.643], 5: [0.3910, 3.230] },
+    rfx: { 2: [0.1300, 51.990, 0.000764], 3: [0.2170, 15.793, 0.00677], 4: [0.3180, 6.520, 0.0303], 5: [0.4410, 3.191, 0.1355] }
+  };
+
+  /** Interpreta una sigla NACA a 4 o 5 cifre. Restituisce null se non valida. */
+  function parseNaca(str) {
+    const d = String(str).replace(/[^0-9]/g, '');
+    if (d.length === 4) {
+      const m = +d[0] / 100, p = +d[1] / 10, t = +d.slice(2) / 100;
+      if (t < 0.01) return null;
+      if (m > 0 && p === 0) return null;
+      return { kind: 4, m, p: m === 0 ? 0.4 : p, t, name: 'NACA ' + d };
+    }
+    if (d.length === 5) {
+      const L = +d[0], P = +d[1], Q = +d[2], t = +d.slice(3) / 100;
+      if (t < 0.01 || L < 1 || Q > 1) return null;
+      if (Q === 0 && !FIVE.std[P]) return null;
+      if (Q === 1 && !FIVE.rfx[P]) return null;
+      return { kind: 5, L, P, Q, t, name: 'NACA ' + d };
+    }
+    return null;
+  }
+
+  /** Funzione della linea media yc(x) per il profilo descritto. */
+  function camberFn(af) {
+    if (af.kind === 5) {
+      const s = af.L * 0.15 / 0.3;
+      if (af.Q === 0) {
+        const [r, k1] = FIVE.std[af.P];
+        return x => s * (x < r ? k1 / 6 * (x * x * x - 3 * r * x * x + r * r * (3 - r) * x)
+                               : k1 * r * r * r / 6 * (1 - x));
+      }
+      const [r, k1, k21] = FIVE.rfx[af.P];
+      return x => s * k1 / 6 * ((x < r ? Math.pow(x - r, 3) : k21 * Math.pow(x - r, 3))
+                               - k21 * Math.pow(1 - r, 3) * x - r * r * r * x + r * r * r);
+    }
+    const m = af.m, p = Math.min(0.9, Math.max(0.05, af.p));
+    if (!m) return () => 0;
+    return x => x < p ? m / (p * p) * (2 * p * x - x * x)
+                      : m / ((1 - p) * (1 - p)) * ((1 - 2 * p) + 2 * p * x - x * x);
+  }
+
+  const thick = (x, t) => 5 * t * (0.2969 * Math.sqrt(x) - 0.1260 * x - 0.3516 * x * x
+                                   + 0.2843 * x * x * x - 0.1036 * x * x * x * x); // bordo d'uscita chiuso
+
+  /** Contorno chiuso con N pannelli (N pari), percorso in senso orario:
+      bordo d'uscita → ventre → bordo d'attacco → dorso → bordo d'uscita. */
+  function contour(af, N = 160) {
+    const n = N / 2, yc = camberFn(af);
+    const X = new Float64Array(N + 1), Y = new Float64Array(N + 1);
+    for (let k = 0; k <= n; k++) {
+      const x = 0.5 * (1 - Math.cos(Math.PI * k / n));
+      const h = 1e-5, x1 = Math.max(0, x - h), x2 = Math.min(1, x + h);
+      const th = Math.atan((yc(x2) - yc(x1)) / (x2 - x1));
+      const yt = Math.max(0, thick(x, af.t)), c = yc(x);
+      X[n - k] = x + yt * Math.sin(th); Y[n - k] = c - yt * Math.cos(th);   // ventre
+      X[n + k] = x - yt * Math.sin(th); Y[n + k] = c + yt * Math.cos(th);   // dorso
+    }
+    X[0] = X[N] = 1; Y[0] = Y[N] = yc(1);
+    return { X, Y, N, yc };
+  }
+
+  /* ---------- 2. Metodo a pannelli di Hess–Smith -------------------------- */
+  function luDecomp(A, n) { // A (n×n, per righe) fattorizzata sul posto con pivoting parziale
+    const piv = new Int32Array(n);
+    for (let k = 0; k < n; k++) {
+      let p = k, mx = Math.abs(A[k * n + k]);
+      for (let i = k + 1; i < n; i++) { const v = Math.abs(A[i * n + k]); if (v > mx) { mx = v; p = i; } }
+      piv[k] = p;
+      if (p !== k) for (let j = 0; j < n; j++) { const t = A[k * n + j]; A[k * n + j] = A[p * n + j]; A[p * n + j] = t; }
+      const d = A[k * n + k];
+      for (let i = k + 1; i < n; i++) {
+        const f = A[i * n + k] /= d;
+        if (f !== 0) for (let j = k + 1; j < n; j++) A[i * n + j] -= f * A[k * n + j];
+      }
+    }
+    return piv;
+  }
+  function luSolve(A, piv, n, b) {
+    const x = Float64Array.from(b);
+    for (let k = 0; k < n; k++) { const p = piv[k]; if (p !== k) { const t = x[k]; x[k] = x[p]; x[p] = t; }
+      for (let i = k + 1; i < n; i++) x[i] -= A[i * n + k] * x[k]; }
+    for (let i = n - 1; i >= 0; i--) { let s = x[i]; for (let j = i + 1; j < n; j++) s -= A[i * n + j] * x[j]; x[i] = s / A[i * n + i]; }
+    return x;
+  }
+
+  /** Prepara il solutore per una geometria: l'incidenza entra solo nel termine noto,
+      quindi la matrice d'influenza si fattorizza una volta sola. */
+  function panelSetup(geo) {
+    const { X, Y, N } = geo;
+    const xm = new Float64Array(N), ym = new Float64Array(N), th = new Float64Array(N), L = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i];
+      xm[i] = 0.5 * (X[i] + X[i + 1]); ym[i] = 0.5 * (Y[i] + Y[i + 1]);
+      th[i] = Math.atan2(dy, dx); L[i] = Math.hypot(dx, dy);
+    }
+    const A = new Float64Array(N * N), B = new Float64Array(N * N); // normale e tangenziale da sorgenti
+    const i2p = 1 / (2 * Math.PI);
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      if (i === j) { A[i * N + j] = 0.5; continue; }
+      const r1x = xm[i] - X[j], r1y = ym[i] - Y[j], r2x = xm[i] - X[j + 1], r2y = ym[i] - Y[j + 1];
+      const lg = 0.5 * Math.log((r2x * r2x + r2y * r2y) / (r1x * r1x + r1y * r1y));
+      const be = Math.atan2(r2y * r1x - r2x * r1y, r2x * r1x + r2y * r1y);
+      const s = Math.sin(th[i] - th[j]), c = Math.cos(th[i] - th[j]);
+      A[i * N + j] = i2p * (s * lg + c * be);
+      B[i * N + j] = i2p * (s * be - c * lg);
+    }
+    const bx = new Float64Array(N), by = new Float64Array(N), bg = new Float64Array(N), tg0 = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      bx[i] = Math.sin(th[i]); by[i] = -Math.cos(th[i]);
+      let sb = 0, sa = 0; for (let j = 0; j < N; j++) { sb += B[i * N + j]; sa += A[i * N + j]; }
+      bg[i] = sb; tg0[i] = sa;
+    }
+    const LU = Float64Array.from(A), piv = luDecomp(LU, N);
+    const mul = q => { const r = new Float64Array(N); for (let i = 0; i < N; i++) { let s = 0; const o = i * N; for (let j = 0; j < N; j++) s += B[o + j] * q[j]; r[i] = s; } return r; };
+    const qx = luSolve(LU, piv, N, bx), qy = luSolve(LU, piv, N, by), qg = luSolve(LU, piv, N, bg);
+    const Tx = mul(qx), Ty = mul(qy), Tg = mul(qg);
+    for (let i = 0; i < N; i++) { Tx[i] += Math.cos(th[i]); Ty[i] += Math.sin(th[i]); Tg[i] += tg0[i]; }
+    let per = 0; for (let i = 0; i < N; i++) per += L[i];
+    return { geo, N, xm, ym, th, L, Tx, Ty, Tg, per,
+      /** velocità tangenziale ai punti medi per incidenza a [rad] (condizione di Kutta) */
+      solve(a) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const g = -(ca * (Tx[0] + Tx[N - 1]) + sa * (Ty[0] + Ty[N - 1])) / (Tg[0] + Tg[N - 1]);
+        const Vt = new Float64Array(N); let G = 0;
+        for (let i = 0; i < N; i++) { Vt[i] = ca * Tx[i] + sa * Ty[i] + g * Tg[i]; G += Vt[i] * L[i]; }
+        return { Vt, cl: 2 * G, gamma: g };
+      } };
+  }
+
+  /* ---------- 3. Strato limite integrale ---------------------------------- */
+  const H1ofH = H => H <= 1.6 ? 3.3 + 0.8234 * Math.pow(Math.max(H - 1.1, 1e-3), -1.287)
+                              : 3.3 + 1.5501 * Math.pow(H - 0.6778, -3.064);
+  const HofH1 = H1 => H1 <= 3.32 ? 3.0 : H1 >= 5.3 ? 0.86 * Math.pow(H1 - 3.3, -0.777) + 1.1
+                                                   : 1.1538 * Math.pow(H1 - 3.3, -0.326) + 0.6778;
+  const TUNE = { Hsep: 2.4, H0: 1.4, xEnd: 0.985, kVisc: 12, bubble: 1.0, eta: 0, dcp: 1.1, wPow: 2, rPow: 2, leW: 0.15, k2: 2.5, Hcap: 1.5 };
+  /** Salto di pressione critico (regola di Valarezo–Chin, M ≤ 0,2) in funzione di Re. */
+  const dCpCrit = Re => TUNE.dcp * (Re >= 1e6 ? 14.8 - 5.8 * Math.exp(-(Re - 1e6) / 1.7e6) : 9 * Math.pow(Re / 1e6, 0.25));
+
+  /** Marcia lo strato limite su un lato, dal punto di ristagno al bordo d'uscita.
+      s, Ue, x: ascissa curvilinea, velocità esterna e x/c delle stazioni. */
+  function marchSide(s, Ue, x, Re, xtrip) {
+    const n = s.length;
+    const theta = new Float64Array(n), H = new Float64Array(n), cf = new Float64Array(n),
+          delta = new Float64Array(n), state = new Uint8Array(n); // 0 laminare, 1 turbolento, 2 separato
+    const dU = new Float64Array(n);
+    for (let j = 0; j < n; j++) {
+      if (j === 0) dU[j] = Ue[0] / s[0];
+      else if (j === n - 1) dU[j] = (Ue[j] - Ue[j - 1]) / (s[j] - s[j - 1]);
+      else dU[j] = (Ue[j + 1] - Ue[j - 1]) / (s[j + 1] - s[j - 1]);
+    }
+    let I = 0, pU5 = 0, jt = -1, lamSep = false, jsep = -1, xsepI = 1, frT = 1, pMargin = -1, pLam = 0;
+    /* --- tratto laminare: Thwaites --- */
+    for (let j = 0; j < n; j++) {
+      const U = Math.max(Ue[j], 1e-5), U5 = Math.pow(U, 5);
+      I += j === 0 ? U5 * s[0] / 6 : 0.5 * (U5 + pU5) * (s[j] - s[j - 1]); pU5 = U5;
+      const th2 = 0.45 * I / (Re * Math.pow(U, 6)), th = Math.sqrt(th2);
+      const lamRaw = th2 * Re * dU[j], sep = lamRaw <= -0.09;
+      const lam = Math.max(-0.09, Math.min(0.25, lamRaw));
+      const Hh = lam >= 0 ? 2.61 - 3.75 * lam + 5.24 * lam * lam : 2.088 + 0.0731 / (lam + 0.14);
+      const l = lam >= 0 ? 0.22 + 1.57 * lam - 1.8 * lam * lam : 0.22 + 1.402 * lam + 0.018 * lam / (lam + 0.107);
+      const Ret = Re * U * th, Rex = Re * U * s[j];
+      theta[j] = th; H[j] = Hh; cf[j] = 2 * l / Math.max(Ret, 1e-9); state[j] = 0;
+      delta[j] = th * (3.15 + 1.72 / (Hh - 1)) + Hh * th;
+      const margin = Ret - 1.174 * (1 + 22400 / Rex) * Math.pow(Rex, 0.46), michel = margin > 0;
+      if (x[j] < TUNE.xEnd) {
+        const trip = x[j] >= xtrip;
+        if (sep || michel || trip) {
+          jt = j; lamSep = sep && !michel && !trip;
+          if (j > 0) {            // posizione della transizione interpolata fra due stazioni
+            if (trip) frT = x[j - 1] < xtrip ? (xtrip - x[j - 1]) / (x[j] - x[j - 1]) : 0.02;
+            else if (michel) frT = pMargin < 0 ? -pMargin / (margin - pMargin) : 0.02;
+            else frT = pLam > -0.09 ? (pLam + 0.09) / (pLam - lamRaw) : 0.02;
+            frT = Math.min(1, Math.max(0.02, frT));
+          }
+          break;
+        }
+      }
+      pMargin = margin; pLam = lamRaw;
+    }
+    /* --- tratto turbolento: metodo dell'entrainment di Head --- */
+    let xtrI = 1;
+    if (jt >= 0) {
+      const cfT = (U, th, Hh) => 0.246 * Math.pow(10, -0.678 * Hh) * Math.pow(Math.max(Re * U * th, 1), -0.268);
+      const rhs = (U, dUds, th, H1) => {
+        const Hh = HofH1(H1), dth = 0.5 * cfT(U, th, Hh) - (Hh + 2) * th / U * dUds;
+        const F = 0.0306 * Math.pow(Math.max(H1 - 3, 1e-3), -0.6169);
+        return [dth, F / th - H1 * (dth / th + dUds / U)];
+      };
+      let th, H1 = H1ofH(TUNE.H0), Hh = TUNE.H0;
+      /** integra da U0 a U1 su un tratto ds (RK2 a sottopassi); restituisce true se H1 degenera */
+      const adv = (U0, U1, ds) => {
+        if (ds <= 0) return false;
+        const g = (U1 - U0) / ds, ns = 6, h = ds / ns;
+        for (let k = 0; k < ns; k++) {
+          const Ua = U0 + g * h * k, k1 = rhs(Ua, g, th, H1);
+          const k2 = rhs(Ua + g * h * 0.5, g, Math.max(th + 0.5 * h * k1[0], 1e-9), Math.max(H1 + 0.5 * h * k1[1], 3.05));
+          th = Math.max(th + h * k2[0], 1e-9); H1 += h * k2[1];
+          if (!(H1 > 3.31)) return true;
+        }
+        return false;
+      };
+      if (jt > 0) {
+        const ds = s[jt] - s[jt - 1], UT = Math.max(Ue[jt - 1] + frT * (Ue[jt] - Ue[jt - 1]), 1e-4);
+        th = (theta[jt - 1] + frT * (theta[jt] - theta[jt - 1])) * (lamSep ? TUNE.bubble : 1);
+        xtrI = x[jt - 1] + frT * (x[jt] - x[jt - 1]);
+        if (adv(UT, Math.max(Ue[jt], 1e-4), (1 - frT) * ds)) H1 = 3.4;
+        Hh = HofH1(H1);
+      } else { th = theta[0]; xtrI = x[0]; }
+      theta[jt] = th; H[jt] = Hh; state[jt] = 1; cf[jt] = cfT(Math.max(Ue[jt], 1e-4), th, Hh);
+      delta[jt] = th * (3.15 + 1.72 / (Hh - 1)) + Hh * th;
+      for (let j = jt + 1; j < n; j++) {
+        const U1 = Math.max(Ue[j], 1e-4), dead = adv(Math.max(Ue[j - 1], 1e-4), U1, s[j] - s[j - 1]);
+        Hh = dead ? 3 : HofH1(H1);
+        if (x[j] < TUNE.xEnd && (dead || Hh >= TUNE.Hsep || Ue[j] <= 0.02)) {
+          jsep = j; const Hp = H[j - 1];
+          xsepI = (!dead && Hh > Hp && Hp < TUNE.Hsep) ? x[j - 1] + (TUNE.Hsep - Hp) / (Hh - Hp) * (x[j] - x[j - 1]) : x[j];
+          break;
+        }
+        if (dead) { H1 = 3.4; Hh = HofH1(H1); }
+        theta[j] = th; H[j] = Hh; state[j] = 1; cf[j] = cfT(U1, th, Hh);
+        delta[j] = th * (3.15 + 1.72 / (Hh - 1)) + Hh * th;
+      }
+    }
+    /* --- a valle della separazione: zona di flusso separato --- */
+    let je = n - 1;
+    if (jsep >= 0) {
+      je = Math.max(jsep - 1, 0);
+      for (let j = jsep; j < n; j++) {
+        state[j] = 2; theta[j] = theta[je]; H[j] = 3; cf[j] = 0;
+        delta[j] = delta[je] + 0.42 * (s[j] - s[je]); // apertura dello strato di mescolamento libero
+      }
+    } else {
+      while (je > 0 && x[je] > TUNE.xEnd) je--;
+      for (let j = je + 1; j < n; j++) { theta[j] = theta[je]; H[j] = H[je]; delta[j] = delta[je]; cf[j] = cf[je]; state[j] = state[je]; }
+    }
+    const He = Math.min(H[je], 2.4), Ue_e = Math.max(Ue[je], 0.05);
+    return { theta, H, cf, delta, state, jt, jsep, lamSep,
+      xtr: jt >= 0 ? xtrI : 1, xsep: jsep >= 0 ? xsepI : 1,
+      cdSY: 2 * theta[je] * Math.pow(Ue_e, 0.5 * (He + 5)),   // Squire–Young
+      dstarE: Math.min(H[je], TUNE.Hcap) * theta[je] };
+  }
+
+  /** Flusso esterno + strato limite su entrambi i lati, all'incidenza a [rad]. */
+  function viscous(ps, a, Re, xtrip) {
+    const { N, L, xm } = ps, sol = ps.solve(a), Vt = sol.Vt;
+    let is = -1, best = 9;
+    for (let i = 0; i < N - 1; i++) if (Vt[i] < 0 && Vt[i + 1] >= 0 && xm[i] < best) { best = xm[i]; is = i; }
+    if (is < 0) is = N / 2 - 1;
+    const fr = -Vt[is] / (Vt[is + 1] - Vt[is] || 1), d = 0.5 * (L[is] + L[is + 1]);
+    const side = (idx, s0, sgn) => {
+      const n = idx.length, s = new Float64Array(n), U = new Float64Array(n), x = new Float64Array(n);
+      let acc = s0;
+      for (let k = 0; k < n; k++) {
+        const i = idx[k]; if (k > 0) acc += 0.5 * (L[idx[k - 1]] + L[i]);
+        s[k] = acc; U[k] = sgn * Vt[i]; x[k] = xm[i];
+      }
+      const bl = marchSide(s, U, x, Re, xtrip); bl.idx = idx; bl.s = s; bl.Ue = U; bl.x = x; return bl;
+    };
+    const iu = [], il = [];
+    for (let i = is + 1; i < N; i++) iu.push(i);
+    for (let i = is; i >= 0; i--) il.push(i);
+    return { sol, Vt, is, up: side(iu, Math.max((1 - fr) * d, 1e-5), 1), lo: side(il, Math.max(fr * d, 1e-5), -1) };
+  }
+
+  /* ---------- 4. Punto di funzionamento ----------------------------------- */
+  /** Calcola un punto (incidenza in gradi). L'effetto della separazione sul flusso
+      esterno è modellato con un'incidenza efficace: a_eff = a0 + r·(a − a0),
+      r = ((1+√f)/2)² (Kirchhoff–Helmholtz), f = ascissa del punto di separazione.
+      f e a_eff sono risolti in modo accoppiato per bisezione. */
+  function operatingPoint(ps, alphaDeg, Re, xtrip = 1) {
+    const a = alphaDeg * DEG, a0 = ps.alpha0;
+    const sepAt = ae => {
+      const v = viscous(ps, ae, Re, xtrip);
+      let F = Math.min(v.up.xsep, v.lo.xsep);
+      /* stallo di bordo d'attacco: salto di pressione picco–bordo d'uscita oltre il limite */
+      let cpmin = 0, xpk = 0; const N = ps.N;
+      for (let i = 0; i < N; i++) { const c = 1 - v.Vt[i] * v.Vt[i]; if (c < cpmin) { cpmin = c; xpk = ps.xm[i]; } }
+      const cpte = 1 - Math.pow(0.5 * (Math.abs(v.Vt[2]) + Math.abs(v.Vt[N - 3])), 2);
+      const dcp = cpte - cpmin, le = dcp > dCpCrit(Re);
+      if (le) { const u = Math.min(1, (dcp / dCpCrit(Re) - 1) / TUNE.leW); F = Math.min(F, Math.max(xpk + 0.004, 1 - u * u * (3 - 2 * u))); }
+      return { v, F, dcp, le };
+    };
+    const evalF = f => {
+      const r = Math.pow(0.5 * (1 + Math.sqrt(f)), 2), ae = a - TUNE.eta * (1 - r) * (a - a0);
+      const e = sepAt(ae); e.ae = ae; e.r = r;
+      /* la separazione non può arretrare al crescere dell'incidenza: si prende il minimo
+         su due incidenze appena inferiori (elimina le oscillazioni numeriche oltre lo stallo) */
+      if (e.F < 0.999) for (const d of [0.4, 0.8]) {
+        const sg = ae >= a0 ? 1 : -1, a2 = ae - sg * d * DEG;
+        if ((a2 - a0) * sg > 0) e.F = Math.min(e.F, sepAt(a2).F);
+      }
+      return e;
+    };
+    let e = evalF(1), fx = 1;
+    if (e.F < 0.999 && TUNE.eta === 0) fx = e.F;
+    else if (e.F < 0.999) {         // separazione presente: f = F(a_eff(f))
+      let lo = 0, hi = 1, eh = e;
+      for (let k = 0; k < 14; k++) {
+        const mid = 0.5 * (lo + hi), em = evalF(mid);
+        if (em.F >= mid) { lo = mid; e = em; } else { hi = mid; eh = em; }
+        if (hi - lo < 2e-3) break;
+      }
+      fx = 0.5 * (lo + hi); e = evalF(fx);
+    }
+    const v = e.v, f = fx, r = Math.pow(0.5 * (1 + Math.sqrt(f)), 2);
+    const clInv = ps.solve(a).cl;
+    /* correzione viscosa in flusso attaccato: lo spessore di spostamento riduce
+       la curvatura efficace (de-cambering) e quindi la pendenza della retta di portanza */
+    const key = Re + '|' + xtrip;
+    if (ps.kvKey !== key) { const v0 = viscous(ps, a0, Re, xtrip); ps.kvKey = key; ps.kv = 1 / (1 + TUNE.kVisc * (v0.up.dstarE + v0.lo.dstarE)); }
+    const kv = ps.kv, dec = 1 / kv - 1;
+    const sgn = Math.sin(a - a0) >= 0 ? 1 : -1;
+    /* altezza, normale a V∞, della regione separata fra punto di separazione e bordo d'uscita */
+    const g = ps.geo, ysep = g.yc(f) + sgn * Math.max(0, thick(f, ps.af.t));
+    const hw = f < 1 ? Math.max(0, sgn * ((1 - f) * Math.sin(a) + (ysep - g.yc(1)) * Math.cos(a))) : 0;
+    const clAtt = clInv * Math.pow(r, 0.5 * TUNE.rPow) * kv / (1 + TUNE.k2 * hw);                                   // Kirchhoff–Helmholtz
+    /* flusso completamente separato: forza normale di Hoerner per la lastra piana */
+    const aa = Math.abs(a - 0.5 * a0), cn = 1 / (0.222 + 0.283 / Math.max(Math.sin(aa), 1e-3));
+    const clFs = sgn * cn * Math.cos(aa);
+    const w = Math.pow(1 - f, TUNE.wPow);
+    const cl = (1 - w) * clAtt + w * (Math.abs(clFs) > Math.abs(clAtt) ? clFs : clAtt);
+    const cdFric = v.up.cdSY + v.lo.cdSY;
+    const cdSep = Math.pow(1 - f, 1.6) * cn * Math.sin(aa) + 0.012 * (1 - f);
+    const cd = cdFric + cdSep;
+    /* distribuzione di pressione modellata: plateau a valle della separazione */
+    const N = ps.N, cp = new Float64Array(N), st = new Uint8Array(N), dl = new Float64Array(N),
+          vts = new Float64Array(N), dsep = new Float64Array(N);
+    const suct = sgn >= 0 ? v.up : v.lo;
+    for (const sd of [v.up, v.lo]) {
+      const from = sd === suct ? Math.min(f, sd.xsep) : sd.xsep;   // ascissa di separazione su questo lato
+      let cps = null, kl = 0, kpk = 0;
+      for (let k = 1; k < sd.idx.length; k++) if (sd.Ue[k] > sd.Ue[kpk]) kpk = k;   // picco di depressione
+      for (let k = 0; k < sd.idx.length; k++) {
+        const i = sd.idx[k], sepd = sd.state[k] === 2 || (from < 0.999 && sd.x[k] >= from && k > kpk);
+        let c = 1 - v.Vt[i] * v.Vt[i];
+        if (sepd) {
+          if (cps === null) { cps = c; kl = Math.max(k - 1, 0); }
+          c = cps * (0.55 + 0.45 * f); st[i] = 2; dl[i] = sd.delta[kl]; dsep[i] = sd.s[k] - sd.s[kl];
+        } else { st[i] = sd.state[k]; dl[i] = sd.delta[k]; vts[i] = v.Vt[i]; }
+        cp[i] = c;
+      }
+    }
+    let cm = 0;
+    for (let i = 0; i < N; i++) {
+      const nx = -Math.sin(ps.th[i]), ny = Math.cos(ps.th[i]);
+      cm += cp[i] * ps.L[i] * ((ps.xm[i] - 0.25) * ny - ps.ym[i] * nx);
+    }
+    return { alpha: alphaDeg, alphaEff: e.ae / DEG, cl, cd, cm, clInv, f, r, dcp: e.dcp, leStall: e.le, dec,
+      xtrU: v.up.xtr, xtrL: v.lo.xtr, xsepU: v.up.xsep, xsepL: v.lo.xsep,
+      bubbleU: v.up.lamSep, bubbleL: v.lo.lamSep, stag: v.is, cp, state: st, delta: dl, vts, dsep, cdFric, cdSep, suction: sgn };
+  }
+
+  /** Solutore completo per un profilo: geometria, pannelli, incidenza di portanza nulla. */
+  function makeSolver(af, N = 160) {
+    const geo = contour(af, N), ps = panelSetup(geo);
+    let lo = -12 * DEG, hi = 6 * DEG;
+    for (let k = 0; k < 40; k++) { const m = 0.5 * (lo + hi); if (ps.solve(m).cl > 0) hi = m; else lo = m; }
+    ps.alpha0 = 0.5 * (lo + hi); ps.af = af;
+    return ps;
+  }
+
+  /** Polare completa. */
+  function polar(ps, Re, xtrip = 1, a1 = -10, a2 = 25, da = 0.5) {
+    const pts = [];
+    for (let a = a1; a <= a2 + 1e-9; a += da) pts.push(operatingPoint(ps, a, Re, xtrip));
+    let imax = 0; for (let i = 1; i < pts.length; i++) { if (pts[i].cl > pts[imax].cl) imax = i; else if (pts[i].alpha > 4 && pts[i].cl < 0.97 * pts[imax].cl) break; }
+    return { pts, imax, clmax: pts[imax].cl, astall: pts[imax].alpha };
+  }
+
+  /** Atmosfera standard ISA (troposfera). */
+  function isa(h) {
+    const T = 288.15 - 0.0065 * h, p = 101325 * Math.pow(T / 288.15, 5.25588), rho = p / (287.053 * T);
+    const mu = 1.458e-6 * Math.pow(T, 1.5) / (T + 110.4);
+    return { T, p, rho, mu, nu: mu / rho, a: Math.sqrt(1.4 * 287.053 * T) };
+  }
+
+  return { DEG, parseNaca, camberFn, thick, contour, panelSetup, makeSolver, viscous, operatingPoint, polar, isa, TUNE };
+})();
+if (typeof module !== 'undefined') module.exports = Aero;
+
+</script>
+<script>
+'use strict';
+/* ============================================================================
+   INTERFACCIA E SOLUTORE DI CAMPO
+   A) stato e modello            D) sovrapposizioni vettoriali (strato limite, forze)
+   B) solutore LBM su WebGL2     E) grafici
+   C) ciclo di animazione        F) comandi
+   ========================================================================== */
+const $ = id => document.getElementById(id);
+const IT = (v, d = 2) => Number(v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const DEG = Aero.DEG;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { teal: '#6df0d2', gold: '#f7c873', rose: '#ff8a8a', blue: '#6fb1ff', ink: '#e7eef5', muted: '#8fa2b4', line: '#1d2a3a', line2: '#2a3c52' };
+
+/* ---------- A. Stato -------------------------------------------------------- */
+const DEF = { naca: '2412', kind: 4, m: 2, p: 40, t: 12, alpha: 4, V: 150, c: 1.5, S: 16, z: 0, trip: 100, lock: false,
+  mode: 0, smoke: true, pulse: true, bl: true, cp: false, forces: true, zoom: 2, quality: 'std' };
+const P = Object.assign({}, DEF);
+const M = { af: null, ps: null, atm: null, Re: 0, xtrip: 1, q: 0, V: 0, mach: 0, op: null, pol: null, ref: null, lockL: null };
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function restore(d) {
+  if (!d || typeof d !== 'object') return;
+  for (const k in DEF) if (k in d && typeof d[k] === typeof DEF[k]) P[k] = d[k];
+}
+let saveT = 0;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem('galleria-vento-v1', JSON.stringify(P)); } catch (e) { /* archiviazione non disponibile */ } }, 300);
+}
+
+function airfoil() {
+  if (P.kind === 5) {
+    const a = Aero.parseNaca(P.naca);
+    if (a && a.kind === 5) {
+      a.t = P.t / 100;
+      const whole = Math.abs(P.t - Math.round(P.t)) < 1e-6;
+      a.name = whole ? 'NACA ' + P.naca.slice(0, 3) + String(Math.round(P.t)).padStart(2, '0') : 'NACA ' + P.naca.slice(0, 3) + ' · t ' + IT(P.t, 1) + '%';
+      return a;
+    }
+    P.kind = 4;
+  }
+  const whole = [P.m, P.p / 10, P.t].every(v => Math.abs(v - Math.round(v)) < 1e-6);
+  const digits = '' + Math.round(P.m) + (P.m > 0 ? Math.round(P.p / 10) : 0) + String(Math.round(P.t)).padStart(2, '0');
+  return { kind: 4, m: P.m / 100, p: P.p / 100, t: P.t / 100,
+    name: whole ? 'NACA ' + digits : 'NACA mod. · m ' + IT(P.m, 1) + '% · p ' + IT(P.p, 0) + '% · t ' + IT(P.t, 1) + '%', digits: whole ? digits : null };
+}
+
+function geometryChanged() {
+  M.af = airfoil();
+  M.ps = Aero.makeSolver(M.af, 160);
+  if (M.af.kind === 4) { if (M.af.digits) P.naca = M.af.digits; $('t_naca').value = M.af.digits || ''; }
+  else $('t_naca').value = Math.abs(P.t - Math.round(P.t)) < 1e-6 ? P.naca.slice(0, 3) + String(Math.round(P.t)).padStart(2, '0') : '';
+  $('row_m').classList.toggle('off', P.kind === 5);
+  $('row_p').classList.toggle('off', P.kind === 5 || P.m === 0);
+  const a0 = M.ps.alpha0 / DEG;
+  let g = '<span>α di portanza nulla <b>' + IT(a0, 2) + '°</b></span><span>raggio del b.a. <b>' + IT(110.19 * Math.pow(P.t / 100, 2), 2) + '% c</b></span>';
+  if (P.kind === 5) g += '<span>linea media a 5 cifre: C<sub>l</sub> di progetto <b>' + IT(M.af.L * 0.15, 2) + '</b>, freccia al <b>' + (M.af.P * 5) + '% c</b>' + (M.af.Q ? ', riflessa' : '') + '</span>';
+  $('d_geo').innerHTML = g;
+  $('hName').textContent = M.af.name;
+  document.querySelectorAll('#presets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.n === P.naca && (M.af.kind === 5 || !!M.af.digits) ? 'true' : 'false'));
+  drawPreview();
+  conditionsChanged(true);
+}
+
+let polT = 0;
+function conditionsChanged(now) {
+  M.atm = Aero.isa(P.z);
+  M.V = P.V / 3.6; M.Re = M.V * P.c / M.atm.nu; M.mach = M.V / M.atm.a;
+  M.q = 0.5 * M.atm.rho * M.V * M.V; M.xtrip = P.trip >= 100 ? 1 : P.trip / 100;
+  $('d_ms').textContent = IT(M.V, 1);
+  $('d_cond').innerHTML = '<span>Re <b>' + sci(M.Re) + '</b></span><span>M <b>' + IT(M.mach, 3) + '</b></span><span>q∞ <b>' + IT(M.q, 0) + ' Pa</b></span><span>ρ <b>' + IT(M.atm.rho, 3) + ' kg/m³</b></span><span>ν <b>' + IT(M.atm.nu * 1e5, 2) + '·10⁻⁵ m²/s</b></span>';
+  clearTimeout(polT);
+  if (now || P.lock) computePolar(); else polT = setTimeout(computePolar, 110);
+  operating();
+}
+function sci(v) { const e = Math.floor(Math.log10(v)); return IT(v / Math.pow(10, e), 2) + '·10' + String(e).replace(/./g, c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]); }
+
+function computePolar() {
+  M.pol = Aero.polar(M.ps, M.Re, M.xtrip, -10, 25, 0.25);
+  const pts = M.pol.pts; let ie = 0;
+  for (let i = 0; i <= M.pol.imax; i++) if (pts[i].cl / pts[i].cd > pts[ie].cl / pts[ie].cd) ie = i;
+  M.pol.ie = ie;
+  if (P.lock && M.lockL != null) {                 // incidenza che mantiene la portanza
+    const target = M.lockL / (M.q * P.S); let a = M.pol.astall, found = false;
+    for (let i = 1; i <= M.pol.imax; i++) {
+      const c0 = pts[i - 1].cl, c1 = pts[i].cl;
+      if ((c0 - target) * (c1 - target) <= 0 && c1 !== c0) { a = pts[i - 1].alpha + (target - c0) / (c1 - c0) * (pts[i].alpha - pts[i - 1].alpha); found = true; break; }
+    }
+    M.lockMiss = !found;
+    P.alpha = Math.round(a * 10) / 10; sync.alpha(P.alpha);
+    operating(); return;
+  }
+  M.lockMiss = false;
+  readouts(); drawCharts();
+}
+
+function operating() {
+  M.op = Aero.operatingPoint(M.ps, P.alpha, M.Re, M.xtrip);
+  readouts(); drawOverlay(); drawCharts();
+  if (Sim.ok) updateMask();
+}
+
+function fmtF(F) { return Math.abs(F) >= 10000 ? IT(F / 1000, 2) + ' kN' : IT(F, 0) + ' N'; }
+function readouts() {
+  const op = M.op, pol = M.pol; if (!op) return;
+  const L = M.q * P.S * op.cl, D = M.q * P.S * op.cd;
+  $('o_cl').textContent = IT(op.cl, 3); $('o_cd').textContent = IT(op.cd, 4);
+  $('o_e').textContent = IT(op.cl / op.cd, 1); $('o_cm').textContent = IT(op.cm, 3);
+  $('o_L').textContent = fmtF(L); $('o_Lk').textContent = 'pari al peso di ' + IT(L / 9.80665, 0) + ' kg';
+  $('o_D').textContent = fmtF(D); $('o_Dk').textContent = 'potenza D·V = ' + IT(D * M.V / 1000, 1) + ' kW';
+  const tr = (x, bub) => x >= 0.985 ? 'assente (laminare)' : IT(x * 100, x < 0.1 ? 1 : 0) + ' % c' + (M.xtrip < 1 && Math.abs(x - M.xtrip) < 0.03 ? ' · forzata' : bub ? ' · bolla lam.' : '');
+  $('o_xtu').textContent = tr(op.xtrU, op.bubbleU); $('o_xtl').textContent = tr(op.xtrL, op.bubbleL);
+  const side = op.suction >= 0 ? 'dorso' : 'ventre';
+  $('o_sep').textContent = op.f >= 0.96 ? 'assente' : op.f < 0.03 ? 'dal bordo d\'attacco (' + side + ')' : 'al ' + IT(op.f * 100, 0) + ' % c (' + side + ')';
+  let chip = 'ok', txt = 'Flusso attaccato', note = 'Strato limite attaccato su dorso e ventre: la resistenza è quasi tutta d\'attrito.';
+  if (pol) {
+    $('o_max').textContent = IT(pol.clmax, 2) + ' · ' + IT(pol.astall, 1) + '°';
+    $('o_vs').textContent = L > 0 ? IT(Math.sqrt(2 * L / (M.atm.rho * P.S * pol.clmax)) * 3.6, 0) + ' km/h' : '–';
+  }
+  const stalled = (pol && P.alpha > pol.astall && op.cl < 0.93 * pol.clmax) || op.f < 0.45;
+  if (stalled) { chip = 'bad'; txt = 'Stallo'; note = 'Flusso separato su gran parte del ' + side + ': la portanza è crollata e la resistenza di pressione domina. La scia è larga e instazionaria.'; }
+  else if (op.f < 0.96) { chip = 'warn'; txt = 'Separazione al ' + IT(op.f * 100, 0) + '% c'; note = 'Lo strato limite turbolento si separa prima del bordo d\'uscita: la curva di portanza si incurva e la resistenza cresce rapidamente.'; }
+  else if (op.bubbleU && op.suction >= 0) note = 'Sul dorso lo strato limite laminare si separa subito dopo il picco di depressione e riattacca turbolento (bolla di separazione laminare).';
+  if (M.lockMiss) note = 'Portanza richiesta non ottenibile: la velocità è inferiore a quella di stallo. L\'incidenza resta al valore di C<sub>l,max</sub>.';
+  if (M.mach > 0.3) note += ' Attenzione: M > 0,3, gli effetti di comprimibilità non sono modellati.';
+  const c = $('hChip'); c.className = 'chip ' + chip; c.textContent = txt;
+  $('o_note').innerHTML = note;
+  $('hCond').textContent = 'α = ' + IT(P.alpha, 1) + '°   Re = ' + sci(M.Re) + '   M = ' + IT(M.mach, 2);
+  $('hBL').textContent = 'V∞ = ' + IT(P.V, 0) + ' km/h →';
+}
+
+/* ---------- B. Solutore lattice-Boltzmann D2Q9 su WebGL2 --------------------- */
+const Sim = { ok: false, Nc: 128, NX: 1024, NY: 426, px: 320, py: 213, U: 0.1, nu: 0.003, Cs: 0.18, t: 0, nsteps: 10, src: 0, ssrc: 0 };
+const QUAL = { tiny: 48, fast: 96, std: 128, fine: 192 };
+function setGrid() {
+  Sim.Nc = QUAL[P.quality] || 128; Sim.NX = 8 * Sim.Nc; Sim.NY = 2 * Math.round(Sim.NX / 4.8);
+  Sim.px = 2.5 * Sim.Nc; Sim.py = Sim.NY / 2;
+}
+function view() {
+  const cv = $('ov'), ar = cv && cv.height > 0 ? cv.width / cv.height : 2.4;      // rispetta le proporzioni della tela
+  let w = Sim.NX / P.zoom, h = w / ar; if (h > Sim.NY) { h = Sim.NY; w = h * ar; }
+  const cx = clamp(Sim.px + 0.16 * w, w / 2, Sim.NX - w / 2);
+  return { x: cx - w / 2, y: Sim.py - h / 2, w, h };
+}
+/** dal riferimento del profilo (corda = 1) alla griglia: rotazione attorno a c/4 */
+function a2g(x, y) {
+  const a = P.alpha * DEG, ca = Math.cos(a), sa = Math.sin(a), N = Sim.Nc;
+  return [Sim.px + N * ((x - 0.25) * ca + y * sa), Sim.py + N * (-(x - 0.25) * sa + y * ca)];
+}
+
+const VS_FULL = `#version 300 es
+void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.-1.,0.,1.); }`;
+
+/* passo di streaming + collisione regolarizzata con Smagorinsky e modello di parete */
+const FS_STEP = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D uF0,uF1,uF2,uMask;
+uniform ivec2 uN; uniform float uU,uTau,uCs2; uniform int uInit;
+layout(location=0) out vec4 o0; layout(location=1) out vec4 o1; layout(location=2) out vec4 o2;
+const float W0=4./9., W1=1./9., W2=1./36.;
+float post(float w, vec2 c, float rho, vec2 u, vec3 Pi, float k){
+  float cu=dot(c,u);
+  return w*((rho-1.)+rho*(3.*cu+4.5*cu*cu-1.5*dot(u,u)))
+       + k*w*4.5*((c.x*c.x-1./3.)*Pi.x+2.*c.x*c.y*Pi.y+(c.y*c.y-1./3.)*Pi.z);
+}
+void emit(float rho, vec2 u, vec3 Pi, float k){
+  o0=vec4(post(W0,vec2(0.,0.),rho,u,Pi,k),post(W1,vec2(1.,0.),rho,u,Pi,k),post(W1,vec2(0.,1.),rho,u,Pi,k),post(W1,vec2(-1.,0.),rho,u,Pi,k));
+  o1=vec4(post(W1,vec2(0.,-1.),rho,u,Pi,k),post(W2,vec2(1.,1.),rho,u,Pi,k),post(W2,vec2(-1.,1.),rho,u,Pi,k),post(W2,vec2(-1.,-1.),rho,u,Pi,k));
+  o2=vec4(post(W2,vec2(1.,-1.),rho,u,Pi,k),rho,u);
+}
+void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy), mx=uN-1, z=ivec2(0);
+  vec4 m=texelFetch(uMask,p,0);
+  vec2 U0=vec2(uU,0.);
+  if(uInit==1){ if(m.x>0.5){ o0=vec4(0.); o1=vec4(0.); o2=vec4(0.,1.,0.,0.); } else emit(1.,U0,vec3(0.),0.); return; }
+  /* streaming: le popolazioni sono memorizzate come scarto h_i = f_i - w_i */
+  float h0=texelFetch(uF0,p,0).x;
+  float h1=texelFetch(uF0,clamp(p+ivec2(-1,0),z,mx),0).y;
+  float h2=texelFetch(uF0,clamp(p+ivec2(0,-1),z,mx),0).z;
+  float h3=texelFetch(uF0,clamp(p+ivec2(1,0),z,mx),0).w;
+  float h4=texelFetch(uF1,clamp(p+ivec2(0,1),z,mx),0).x;
+  float h5=texelFetch(uF1,clamp(p+ivec2(-1,-1),z,mx),0).y;
+  float h6=texelFetch(uF1,clamp(p+ivec2(1,-1),z,mx),0).z;
+  float h7=texelFetch(uF1,clamp(p+ivec2(1,1),z,mx),0).w;
+  float h8=texelFetch(uF2,clamp(p+ivec2(-1,1),z,mx),0).x;
+  if(m.x>0.5){ o0=vec4(h0,h3,h4,h1); o1=vec4(h2,h7,h8,h5); o2=vec4(h6,1.,0.,0.); return; }   /* parete: bounce-back */
+  float dr=h0+h1+h2+h3+h4+h5+h6+h7+h8, rho=1.+dr;
+  vec2 u=vec2(h1-h3+h5-h6-h7+h8, h2-h4+h5+h6-h7-h8)/rho;
+  if(!(rho>0.4&&rho<2.5)||!(dot(u,u)<0.16)||p.x==0){ emit(1.,U0,vec3(0.),0.); return; }
+  /* tensore degli sforzi di non equilibrio */
+  vec3 Pi=vec3(h1+h3+h5+h6+h7+h8-dr/3.-rho*u.x*u.x, h5-h6+h7-h8-rho*u.x*u.y, h2+h4+h5+h6+h7+h8-dr/3.-rho*u.y*u.y);
+  float tr=0.5*(Pi.x+Pi.z); Pi.x-=tr; Pi.z-=tr;                    /* parte deviatorica: la traccia (modo acustico) rilassa a zero */
+  float Q=sqrt(Pi.x*Pi.x+2.*Pi.y*Pi.y+Pi.z*Pi.z);
+  float tau=0.5*(uTau+sqrt(uTau*uTau+25.456*uCs2*Q/rho));          /* Smagorinsky */
+  if(m.w>0.) u=mix(u,m.yz,m.w);                                    /* modello di parete a scorrimento */
+  float fy=float(p.y), fx=float(p.x);
+  float dE=min(min(fy,float(uN.y)-1.-fy),fx);
+  if(dE<20.){ float sg=0.5*pow(1.-dE/20.,2.); u=mix(u,U0,sg); rho=mix(rho,1.,sg); }   /* strati assorbenti */
+  float xo=(fx-(float(uN.x)-70.))/70.;
+  if(xo>0.){ tau+=0.6*xo*xo; rho=mix(rho,1.,0.03*xo); }
+  emit(rho,u,Pi,1.-1./tau);
+}`;
+
+const GL_BIL = `
+vec4 bil(sampler2D t, vec2 x){
+  x=clamp(x-0.5,vec2(0.),vec2(uN)-1.001); ivec2 i=ivec2(x); vec2 f=fract(x); ivec2 j=min(i+1,uN-1);
+  return mix(mix(texelFetch(t,i,0),texelFetch(t,ivec2(j.x,i.y),0),f.x),mix(texelFetch(t,ivec2(i.x,j.y),0),texelFetch(t,j,0),f.x),f.y);
+}`;
+
+/* trasporto semi-lagrangiano delle etichette del fumo: (quota d'ingresso, età) */
+const FS_ADV = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D uS,uF2; uniform ivec2 uN; uniform float uDt,uU,uP; uniform int uInit;
+out vec4 o;` + GL_BIL + `
+void main(){
+  vec2 x=gl_FragCoord.xy; float y0=x.y/float(uN.y);
+  if(uInit==1){ o=vec4(y0,x.x/(uU*uP),0.,1.); return; }
+  vec2 u=texelFetch(uF2,ivec2(x),0).zw;
+  vec2 um=bil(uF2,x-0.5*uDt*u).zw;
+  vec2 x0=x-uDt*um;
+  vec4 s=bil(uS,x0); s.y+=uDt/uP;
+  if(x0.x<1.5||x.x<2.) s=vec4(y0,0.,0.,1.);
+  o=s;
+}`;
+
+const FS_VIEW = `#version 300 es
+precision highp float; precision highp sampler2D;
+uniform sampler2D uF2,uS,uMask,uLut;
+uniform vec2 uRes; uniform vec4 uView; uniform ivec2 uN;
+uniform float uU,uNc,uPh,uStripes; uniform int uMode,uSmoke,uPulse;
+out vec4 o;` + GL_BIL + `
+vec3 lut(float t, float row){ return texture(uLut,vec2(clamp(t,0.003,0.997),(row+0.5)/4.)).rgb; }
+void main(){
+  vec2 uv=gl_FragCoord.xy/uRes, x=uView.xy+uv*uView.zw;
+  vec4 q=bil(uF2,x); float sp=length(q.zw)/uU; vec3 col;
+  if(uMode==0){ col=mix(vec3(0.014,0.026,0.042),vec3(0.028,0.050,0.076),uv.y)+vec3(0.,0.030,0.045)*clamp(sp-1.,-0.7,1.2); }
+  else if(uMode==1){ col=lut(sp/1.9,0.); }
+  else if(uMode==2){ float cp=(q.y-1.)/(1.5*uU*uU); col=lut(cp<0.?0.5+cp/7.:0.5+cp/2.2,1.); }
+  else { float w=(bil(uF2,x+vec2(1.,0.)).w-bil(uF2,x-vec2(1.,0.)).w-bil(uF2,x+vec2(0.,1.)).z+bil(uF2,x-vec2(0.,1.)).z)*0.5*uNc/uU;
+         col=lut(0.5+0.5*w/(abs(w)+5.),2.); }
+  if(uSmoke==1){
+    vec4 s=bil(uS,x);
+    float k=s.x*uStripes, d=abs(fract(k)-0.5), fw=fwidth(k)*0.8+0.002, wd=0.085;
+    float line=1.-smoothstep(wd-fw,wd+fw,d);
+    line=mix(line,2.*wd,clamp((fw-0.25)*3.,0.,1.));
+    float pulse=1.;
+    if(uPulse==1){ float ph=fract(uPh-s.y); pulse=0.10+0.90*smoothstep(0.,0.07,ph)*(1.-smoothstep(0.50,0.60,ph)); }
+    float a=line*pulse;
+    col=uMode==0 ? col+vec3(0.78,0.96,0.93)*a*0.95 : mix(col,vec3(1.),a*0.40);
+  }
+  col=mix(col,vec3(0.045,0.065,0.085),smoothstep(0.35,0.65,bil(uMask,x).x));
+  vec2 v=uv-0.5; col*=1.-0.5*dot(v,v);
+  o=vec4(col,1.);
+}`;
+
+const VS_MASK = `#version 300 es
+layout(location=0) in vec2 aP; layout(location=1) in vec4 aD; uniform vec2 uNf; out vec4 vD;
+void main(){ vD=aD; gl_Position=vec4(aP/uNf*2.-1.,0.,1.); }`;
+const FS_MASK = `#version 300 es
+precision highp float; in vec4 vD; out vec4 o; void main(){ o=vD; }`;
+
+/* tavolozze: velocità, pressione, vorticità */
+const PAL = [
+  [[0, '#080d22'], [0.18, '#27277a'], [0.38, '#1f6fb0'], [0.53, '#2ec4b6'], [0.68, '#f7c873'], [0.84, '#ff7a6b'], [1, '#fff1e6']],
+  [[0, '#e9f4ff'], [0.2, '#6fb1ff'], [0.4, '#1f4f9a'], [0.5, '#0f1924'], [0.6, '#7a2f3a'], [0.8, '#ff8a8a'], [1, '#ffe9d6']],
+  [[0, '#d9fff6'], [0.25, '#6df0d2'], [0.44, '#103436'], [0.5, '#090f16'], [0.56, '#3a1620'], [0.75, '#ff8a8a'], [1, '#ffe3e3']],
+  [[0, '#000000'], [1, '#ffffff']]
+];
+function palRow(r) {
+  const out = new Uint8Array(256 * 4), st = PAL[r], hex = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0; while (k < st.length - 2 && t > st[k + 1][0]) k++;
+    const a = hex(st[k][1]), b = hex(st[k + 1][1]), f = clamp((t - st[k][0]) / (st[k + 1][0] - st[k][0]), 0, 1);
+    for (let c = 0; c < 3; c++) out[i * 4 + c] = Math.round(a[c] + (b[c] - a[c]) * f);
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+let gl = null; const G = {};
+function noGL(msg) {
+  Sim.ok = false; const n = $('nogl'); n.style.display = 'block';
+  n.textContent = msg + ' Il campo di moto animato non è disponibile; restano attivi il calcolo a pannelli con strato limite, le misure e i grafici.';
+}
+function program(vs, fs) {
+  const mk = (t, s) => { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+  const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+  return { p, u };
+}
+function glInit() {
+  const cv = $('gl');
+  try {
+    gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) return noGL('Questo browser non offre WebGL2.');
+    if (gl.getExtension('EXT_color_buffer_float')) { G.ifmt = gl.RGBA32F; G.type = gl.FLOAT; }
+    else if (gl.getExtension('EXT_color_buffer_half_float')) { G.ifmt = gl.RGBA16F; G.type = gl.HALF_FLOAT; }
+    else return noGL('La scheda grafica non consente il rendering su texture in virgola mobile.');
+    G.step = program(VS_FULL, FS_STEP); G.adv = program(VS_FULL, FS_ADV); G.view = program(VS_FULL, FS_VIEW); G.mask = program(VS_MASK, FS_MASK);
+    G.vaoFull = gl.createVertexArray();
+    G.vaoMask = gl.createVertexArray(); G.vbo = gl.createBuffer();
+    gl.bindVertexArray(G.vaoMask); gl.bindBuffer(gl.ARRAY_BUFFER, G.vbo);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 8);
+    gl.bindVertexArray(null);
+    G.lut = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, G.lut);
+    const lut = new Uint8Array(256 * 4 * 4); for (let r = 0; r < 4; r++) lut.set(palRow(r), r * 1024);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    alloc(); Sim.ok = true;
+  } catch (e) { noGL('Inizializzazione grafica non riuscita (' + String(e.message || e).slice(0, 120) + ').'); }
+}
+function tex() {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, G.ifmt, Sim.NX, Sim.NY, 0, gl.RGBA, G.type, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function target(n) {
+  const fbo = gl.createFramebuffer(), t = [], bufs = [];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  for (let i = 0; i < n; i++) { t.push(tex()); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t[i], 0); bufs.push(gl.COLOR_ATTACHMENT0 + i); }
+  gl.drawBuffers(bufs);
+  if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer incompleto');
+  return { fbo, t };
+}
+function alloc() {
+  if (G.fb) for (const o of [...G.fb, ...G.sm, G.mk]) { o.t.forEach(t => gl.deleteTexture(t)); gl.deleteFramebuffer(o.fbo); }
+  setGrid();
+  G.fb = [target(3), target(3)]; G.sm = [target(1), target(1)]; G.mk = target(1);
+  Sim.src = 0; Sim.ssrc = 0; Sim.t = 0; G.needInit = true;
+}
+function bindTex(unit, t, loc) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, unit); }
+function lbmPass(init) {
+  const s = G.fb[Sim.src], d = G.fb[1 - Sim.src], u = G.step.u;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, d.fbo); gl.viewport(0, 0, Sim.NX, Sim.NY); gl.useProgram(G.step.p); gl.bindVertexArray(G.vaoFull);
+  bindTex(0, s.t[0], u.uF0); bindTex(1, s.t[1], u.uF1); bindTex(2, s.t[2], u.uF2); bindTex(3, G.mk.t[0], u.uMask);
+  gl.uniform2i(u.uN, Sim.NX, Sim.NY); gl.uniform1f(u.uU, Sim.U);
+  gl.uniform1f(u.uTau, 0.5 + 3 * Sim.nu); gl.uniform1f(u.uCs2, Sim.Cs * Sim.Cs); gl.uniform1i(u.uInit, init ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); Sim.src = 1 - Sim.src;
+}
+const dashP = () => 0.42 * Sim.Nc / Sim.U;       // periodo degli impulsi di fumo, in passi
+function advPass(dt, init) {
+  const s = G.sm[Sim.ssrc], d = G.sm[1 - Sim.ssrc], u = G.adv.u;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, d.fbo); gl.viewport(0, 0, Sim.NX, Sim.NY); gl.useProgram(G.adv.p); gl.bindVertexArray(G.vaoFull);
+  bindTex(0, s.t[0], u.uS); bindTex(1, G.fb[Sim.src].t[2], u.uF2);
+  gl.uniform2i(u.uN, Sim.NX, Sim.NY); gl.uniform1f(u.uDt, dt); gl.uniform1f(u.uU, Sim.U); gl.uniform1f(u.uP, dashP()); gl.uniform1i(u.uInit, init ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); Sim.ssrc = 1 - Sim.ssrc;
+}
+function initFields() { lbmPass(true); advPass(0, true); Sim.t = 0; G.needInit = false; }
+
+/** Disegna nella texture maschera il corpo (parete) e la fascia del modello di parete:
+    canali = (solido, velocità tangenziale imposta x, y, peso). */
+function updateMask() {
+  const ps = M.ps, op = M.op, g = ps.geo, N = ps.N, n = N / 2, Nc = Sim.Nc, a = P.alpha * DEG, ca = Math.cos(a), sa = Math.sin(a);
+  const rot = (x, y) => [x * ca + y * sa, -x * sa + y * ca];
+  const tv = new Float32Array(N * 2), tw = new Float32Array(N), D = 3.2, W0 = 0.5;
+  for (let i = 0; i < N; i++) {
+    const att = op.state[i] < 2 ? 1 : 0, gf = 1 - 0.45 * Math.min(1, op.delta[i] * Nc / 3), vt = op.vts[i] * Sim.U * gf * att;
+    const r = rot(Math.cos(ps.th[i]) * vt, Math.sin(ps.th[i]) * vt); tv[2 * i] = r[0]; tv[2 * i + 1] = r[1]; tw[i] = att;
+  }
+  const v = [], node = j => a2g(g.X[j], g.Y[j]);
+  for (let j = 0; j <= N; j++) {                                   // fascia: striscia di triangoli lungo il contorno
+    const i0 = Math.max(j - 1, 0), i1 = Math.min(j, N - 1);
+    let nx = -(Math.sin(ps.th[i0]) + Math.sin(ps.th[i1])), ny = Math.cos(ps.th[i0]) + Math.cos(ps.th[i1]);
+    const l = Math.hypot(nx, ny) || 1, nn = rot(nx / l, ny / l), G0 = node(j);
+    const vx = 0.5 * (tv[2 * i0] + tv[2 * i1]), vy = 0.5 * (tv[2 * i0 + 1] + tv[2 * i1 + 1]), w = 0.5 * (tw[i0] + tw[i1]) * W0;
+    v.push(G0[0] - 1.2 * nn[0], G0[1] - 1.2 * nn[1], 0, vx, vy, w, G0[0] + D * nn[0], G0[1] + D * nn[1], 0, vx, vy, 0);
+  }
+  const nb = v.length / 6;
+  for (let k = 0; k < n; k++) {                                    // corpo: quadrilateri ventre–dorso
+    const q = [node(n - k), node(n + k), node(n + k + 1), node(n - k), node(n + k + 1), node(n - k - 1)];
+    for (const p of q) v.push(p[0], p[1], 1, 0, 0, 0);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, G.mk.fbo); gl.viewport(0, 0, Sim.NX, Sim.NY);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(G.mask.p); gl.uniform2f(G.mask.u.uNf, Sim.NX, Sim.NY);
+  gl.bindVertexArray(G.vaoMask); gl.bindBuffer(gl.ARRAY_BUFFER, G.vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, nb); gl.drawArrays(gl.TRIANGLES, nb, v.length / 6 - nb);
+  gl.bindVertexArray(null);
+}
+function render() {
+  const cv = $('gl'), u = G.view.u, vw = view();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(G.view.p); gl.bindVertexArray(G.vaoFull);
+  bindTex(0, G.fb[Sim.src].t[2], u.uF2); bindTex(1, G.sm[Sim.ssrc].t[0], u.uS); bindTex(2, G.mk.t[0], u.uMask); bindTex(3, G.lut, u.uLut);
+  gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform4f(u.uView, vw.x, vw.y, vw.w, vw.h); gl.uniform2i(u.uN, Sim.NX, Sim.NY);
+  gl.uniform1f(u.uU, Sim.U); gl.uniform1f(u.uNc, Sim.Nc); gl.uniform1f(u.uPh, (Sim.t / dashP()) % 1);
+  gl.uniform1f(u.uStripes, Sim.NY / (0.09 * Sim.Nc));
+  gl.uniform1i(u.uMode, P.mode); gl.uniform1i(u.uSmoke, P.smoke ? 1 : 0); gl.uniform1i(u.uPulse, P.pulse ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ---------- C. Ciclo di animazione ------------------------------------------ */
+let lastT = 0, avg = 16.7;
+function advance(n) {
+  while (n > 0) { const c = Math.min(n, 10); for (let i = 0; i < c; i++) lbmPass(false); advPass(c, false); Sim.t += c; n -= c; }
+}
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (!Sim.ok) return;
+  if (G.needInit) { updateMask(); initFields(); }
+  const dt = Math.min(100, t - lastT || 16.7); lastT = t; avg += 0.08 * (dt - avg);
+  const base = { tiny: 20, fast: 22, std: 18, fine: 16 }[P.quality] || 18, goal = clamp(base * (0.45 + 0.55 * P.V / 150), 6, 44);
+  if (avg > 24 && Sim.nsteps > 4) Sim.nsteps *= 0.93; else if (avg < 19 && Sim.nsteps < goal) Sim.nsteps += 0.25;
+  if (Sim.nsteps > goal) Sim.nsteps = goal;
+  if (!paused) advance(Math.round(Sim.nsteps));
+  render();
+}
+function sizeCanvases() {
+  const box = $('tunnel'), dpr = Math.min(window.devicePixelRatio || 1, 2), w = Math.round(box.clientWidth * dpr), h = Math.round(box.clientHeight * dpr);
+  for (const id of ['gl', 'ov']) { const c = $(id); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+  drawOverlay();
+}
+
+/* ---------- D. Sovrapposizioni vettoriali ----------------------------------- */
+function arrow(c, x0, y0, x1, y1, col, wd, head) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy); if (l < 1.5) return;
+  const ux = dx / l, uy = dy / l, hl = Math.min(head, l * 0.6);
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = wd; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1 - ux * hl * 0.8, y1 - uy * hl * 0.8); c.stroke();
+  c.beginPath(); c.moveTo(x1, y1); c.lineTo(x1 - ux * hl - uy * hl * 0.42, y1 - uy * hl + ux * hl * 0.42); c.lineTo(x1 - ux * hl + uy * hl * 0.42, y1 - uy * hl - ux * hl * 0.42); c.closePath(); c.fill();
+}
+function label(c, s, x, y, col, al) {
+  c.font = '600 12px "JetBrains Mono", monospace'; c.textAlign = al || 'left'; c.textBaseline = 'middle';
+  c.lineWidth = 3.5; c.strokeStyle = 'rgba(4,7,12,.85)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y);
+}
+function drawOverlay() {
+  const cv = $('ov'), c = cv.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2), W = cv.width / dpr, H = cv.height / dpr;
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  const ps = M.ps, op = M.op; if (!ps || !op || W < 10) return;
+  const g = ps.geo, N = ps.N, vw = view(), a = P.alpha * DEG, ca = Math.cos(a), sa = Math.sin(a), scl = Sim.Nc / vw.w * W;
+  const pt = (x, y) => { const G0 = a2g(x, y); return [(G0[0] - vw.x) / vw.w * W, H - (G0[1] - vw.y) / vw.h * H]; };
+  const dir = (nx, ny) => [nx * ca + ny * sa, nx * sa - ny * ca];                 // direzione sullo schermo (y verso il basso)
+  const nrm = i => dir(-Math.sin(ps.th[i]), Math.cos(ps.th[i]));
+  const base = [], tip = [];
+  for (let i = 0; i < N; i++) {
+    const b = pt(ps.xm[i], ps.ym[i]), d = nrm(i), th = (4 * op.delta[i] + 0.30 * op.dsep[i]) * scl;
+    base.push(b); tip.push([b[0] + d[0] * th, b[1] + d[1] * th]);
+  }
+  /* strato limite: fascia colorata per stato, spessore amplificato */
+  if (P.bl) {
+    const cols = [COL.teal, COL.gold, COL.rose];
+    for (let i0 = 0; i0 < N;) {
+      let i1 = i0; while (i1 + 1 < N && op.state[i1 + 1] === op.state[i0] && i1 + 1 !== op.stag + 1) i1++;
+      const e = Math.min(i1 + 1, N - 1), col = cols[op.state[i0]];
+      c.beginPath(); c.moveTo(base[i0][0], base[i0][1]);
+      for (let i = i0 + 1; i <= e; i++) c.lineTo(base[i][0], base[i][1]);
+      for (let i = e; i >= i0; i--) c.lineTo(tip[i][0], tip[i][1]);
+      c.closePath(); c.globalAlpha = op.state[i0] === 2 ? 0.26 : 0.40; c.fillStyle = col; c.fill();
+      c.globalAlpha = 0.9; c.strokeStyle = col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(tip[i0][0], tip[i0][1]);
+      for (let i = i0 + 1; i <= e; i++) c.lineTo(tip[i][0], tip[i][1]); c.stroke(); c.globalAlpha = 1;
+      i0 = i1 + 1;
+    }
+  }
+  /* corpo del profilo */
+  c.beginPath();
+  for (let j = 0; j <= N; j++) { const p = pt(g.X[j], g.Y[j]); j ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }
+  c.closePath();
+  const le = pt(0, 0), te = pt(1, g.yc(1)), gr = c.createLinearGradient(le[0], le[1] - 0.1 * scl, le[0], le[1] + 0.1 * scl);
+  gr.addColorStop(0, '#2a3a4c'); gr.addColorStop(1, '#0d141d'); c.fillStyle = gr; c.fill();
+  c.strokeStyle = '#d6e6f3'; c.lineWidth = 1.5; c.stroke();
+  c.setLineDash([5, 5]); c.strokeStyle = 'rgba(214,230,243,.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(le[0], le[1]); c.lineTo(te[0], te[1]); c.stroke(); c.setLineDash([]);
+  /* transizione (T) e separazione (S) */
+  if (P.bl) {
+    const mark = (seq) => {
+      let pv = 0;
+      for (const i of seq) { const s = op.state[i];
+        if (s !== pv && s > 0) { const d = nrm(i), x = tip[i][0] + d[0] * 13, y = tip[i][1] + d[1] * 13;
+          c.beginPath(); c.arc(tip[i][0], tip[i][1], 3, 0, 7); c.fillStyle = s === 2 ? COL.rose : COL.gold; c.fill();
+          label(c, s === 2 ? 'S' : 'T', x, y, s === 2 ? COL.rose : COL.gold, 'center'); }
+        pv = s; }
+    };
+    const up = [], lo = []; for (let i = op.stag + 1; i < N; i++) up.push(i); for (let i = op.stag; i >= 0; i--) lo.push(i);
+    mark(up); mark(lo);
+  }
+  /* pressioni sul profilo: frecce uscenti = depressione, entranti = sovrappressione */
+  if (P.cp) {
+    for (let i = 1; i < N; i += 3) {
+      const cp = op.cp[i], d = nrm(i), len = 0.085 * Math.abs(cp) / (1 + 0.10 * Math.abs(cp)) * scl, b = base[i];
+      const tx = b[0] + d[0] * len, ty = b[1] + d[1] * len;
+      if (cp < 0) arrow(c, b[0], b[1], tx, ty, COL.blue, 1.4, 6); else arrow(c, tx, ty, b[0], b[1], COL.rose, 1.4, 6);
+    }
+  }
+  /* forze: portanza normale a V∞, resistenza parallela (amplificata 5 volte) */
+  if (P.forces) {
+    const o = pt(0.25, g.yc(0.25)), L = M.q * P.S * op.cl, D = M.q * P.S * op.cd;
+    const lp = clamp(op.cl * 0.40 * scl, -H * 0.42, H * 0.42), dp = clamp(op.cd * 5 * 0.40 * scl, 0, W * 0.3);
+    arrow(c, o[0], o[1], o[0], o[1] - lp, COL.teal, 3, 12); arrow(c, o[0], o[1], o[0] + dp, o[1], COL.gold, 3, 12);
+    c.beginPath(); c.arc(o[0], o[1], 3.5, 0, 7); c.fillStyle = COL.ink; c.fill();
+    label(c, 'L = ' + fmtF(L), o[0] + 8, o[1] - lp + (lp > 0 ? -2 : 2), COL.teal);
+    label(c, 'D (×5) = ' + fmtF(D), o[0] + dp + 8, o[1] + 14, COL.gold);
+  }
+}
+
+/* ---------- E. Grafici ------------------------------------------------------ */
+function ticks(a, b, n) {
+  const raw = (b - a) / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), r = raw / mag, st = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(a / st - 1e-9) * st; v <= b + 1e-9; v += st) out.push(Math.abs(v) < 1e-12 ? 0 : v);
+  return { st, out, dec: Math.max(0, -Math.floor(Math.log10(st) + 1e-9)) };
+}
+function axes(id, xr, yr, xl, yl) {
+  const cv = $(id), dpr = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const L = 48, R = 12, T = 10, B = 38, X = v => L + (v - xr[0]) / (xr[1] - xr[0]) * (w - L - R), Y = v => h - B - (v - yr[0]) / (yr[1] - yr[0]) * (h - T - B);
+  c.font = '11px "JetBrains Mono", monospace'; c.lineWidth = 1;
+  const tx = ticks(xr[0], xr[1], clamp(Math.floor((w - L - R) / 64), 3, 8)), ty = ticks(yr[0], yr[1], 6);
+  c.textAlign = 'center'; c.textBaseline = 'top';
+  for (const v of tx.out) { c.strokeStyle = v === 0 ? COL.line2 : COL.line; c.beginPath(); c.moveTo(X(v), T); c.lineTo(X(v), h - B); c.stroke(); c.fillStyle = COL.muted; c.fillText(IT(v, tx.dec), X(v), h - B + 5); }
+  c.textAlign = 'right'; c.textBaseline = 'middle';
+  for (const v of ty.out) { c.strokeStyle = v === 0 ? COL.line2 : COL.line; c.beginPath(); c.moveTo(L, Y(v)); c.lineTo(w - R, Y(v)); c.stroke(); c.fillStyle = COL.muted; c.fillText(IT(v, ty.dec), L - 6, Y(v)); }
+  c.fillStyle = COL.ink; c.font = '12px "Space Grotesk", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(xl, L + (w - L - R) / 2, h - 3);
+  c.save(); c.translate(11, T + (h - T - B) / 2); c.rotate(-Math.PI / 2); c.textBaseline = 'middle'; c.fillText(yl, 0, 0); c.restore();
+  c.save(); c.beginPath(); c.rect(L, T, w - L - R, h - T - B); c.clip();
+  return { c, X, Y, w, h, L, R, T, B };
+}
+function path(c, pts, X, Y, col, wd, dash) {
+  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])));
+  c.strokeStyle = col; c.lineWidth = wd; c.setLineDash(dash || []); c.lineJoin = 'round'; c.stroke(); c.setLineDash([]);
+}
+function dot(c, x, y, col, r) { c.beginPath(); c.arc(x, y, r || 4.5, 0, 7); c.fillStyle = col; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#04070c'; c.stroke(); }
+function tag(c, s, x, y, col, al) { c.font = '11px "JetBrains Mono", monospace'; c.textAlign = al || 'left'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = 'rgba(12,19,28,.9)'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); }
+const niceUp = (v, list) => list.find(x => x >= v) || list[list.length - 1];
+
+function drawCharts() {
+  const pol = M.pol, op = M.op; if (!pol || !op) return;
+  const pts = pol.pts, ref = M.ref;
+  let lo = 0, hi = 0; for (const p of pts) { lo = Math.min(lo, p.cl); hi = Math.max(hi, p.cl); }
+  if (ref) for (const p of ref.pts) { lo = Math.min(lo, p.cl); hi = Math.max(hi, p.cl); }
+  const yr = [Math.floor(lo * 2 - 0.2) / 2, Math.ceil((hi + 0.12) * 2) / 2];
+  /* curva di portanza */
+  let A = axes('g_cl', [-10, 25], yr, 'α [°]', 'Cl'), c = A.c;
+  path(c, pts.map(p => [p.alpha, p.clInv]), A.X, A.Y, 'rgba(111,177,255,.55)', 1.2, [5, 4]);
+  if (ref) path(c, ref.pts.map(p => [p.alpha, p.cl]), A.X, A.Y, COL.muted, 1.5, [2, 3]);
+  path(c, pts.map(p => [p.alpha, p.cl]), A.X, A.Y, COL.teal, 2.4);
+  c.strokeStyle = 'rgba(231,238,245,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(A.X(P.alpha), A.Y(yr[0])); c.lineTo(A.X(P.alpha), A.Y(op.cl)); c.lineTo(A.X(-10), A.Y(op.cl)); c.stroke();
+  dot(c, A.X(pol.astall), A.Y(pol.clmax), COL.gold, 4); tag(c, 'Cl,max ' + IT(pol.clmax, 2), A.X(pol.astall) - 8, A.Y(pol.clmax) - 11, COL.gold, 'right');
+  dot(c, A.X(P.alpha), A.Y(op.cl), COL.ink);
+  if (ref) tag(c, 'rif.: ' + ref.name, A.X(-9.5), A.Y(yr[1]) + 12, COL.muted);
+  c.restore();
+  /* polare */
+  const xm = niceUp(Math.max(0.03, 1.7 * pts[pol.imax].cd, 1.15 * op.cd), [0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.6, 0.8]);
+  A = axes('g_pol', [0, xm], yr, 'Cd', 'Cl'); c = A.c;
+  const pe = pts[pol.ie], k = pe.cl / pe.cd;
+  path(c, [[0, 0], [yr[1] / k, yr[1]]], A.X, A.Y, 'rgba(247,200,115,.6)', 1.1, [5, 4]);
+  if (ref) path(c, ref.pts.map(p => [p.cd, p.cl]), A.X, A.Y, COL.muted, 1.5, [2, 3]);
+  path(c, pts.map(p => [p.cd, p.cl]), A.X, A.Y, COL.teal, 2.4);
+  for (const a of [-5, 0, 5, 10, 15, 20]) { const p = pts.find(q => Math.abs(q.alpha - a) < 1e-6); if (p && p.cd < xm) { dot(c, A.X(p.cd), A.Y(p.cl), COL.teal, 2.5); tag(c, a + '°', A.X(p.cd) + 7, A.Y(p.cl) + 2, COL.muted); } }
+  dot(c, A.X(pe.cd), A.Y(pe.cl), COL.gold, 4); tag(c, 'E max ' + IT(k, 0) + ' a ' + IT(pe.alpha, 1) + '°', A.X(pe.cd) + 9, A.Y(pe.cl) + 13, COL.gold);
+  dot(c, A.X(op.cd), A.Y(op.cl), COL.ink);
+  c.restore();
+  /* distribuzione di pressione */
+  const ps = M.ps, N = ps.N, n = N / 2, up = [], dn = []; let cmin = -1;
+  for (let i = n; i < N; i++) { up.push([ps.xm[i], -op.cp[i]]); cmin = Math.min(cmin, op.cp[i]); }
+  for (let i = n - 1; i >= 0; i--) { dn.push([ps.xm[i], -op.cp[i]]); cmin = Math.min(cmin, op.cp[i]); }
+  A = axes('g_cp', [0, 1], [-1.25, niceUp(-cmin * 1.05, [1.5, 2, 3, 4, 6, 8, 10, 12, 16, 20, 30])], 'x/c', '−Cp'); c = A.c;
+  path(c, dn, A.X, A.Y, COL.gold, 2); path(c, up, A.X, A.Y, COL.teal, 2.4);
+  const mk = (arr, x, s, col) => { if (x >= 0.985) return; let b = arr[0]; for (const p of arr) if (Math.abs(p[0] - x) < Math.abs(b[0] - x)) b = p; dot(c, A.X(b[0]), A.Y(b[1]), col, 3.5); tag(c, s, A.X(b[0]) + 6, A.Y(b[1]) - 9, col); };
+  mk(up, op.xtrU, 'T', COL.teal); mk(dn, op.xtrL, 'T', COL.gold);
+  if (op.f < 0.995) mk(op.suction >= 0 ? up : dn, Math.max(op.f, 0.01), 'S', COL.rose);
+  tag(c, 'dorso', A.X(0.98), A.T + 10, COL.teal, 'right'); tag(c, 'ventre', A.X(0.98), A.T + 24, COL.gold, 'right');
+  c.restore();
+  /* efficienza */
+  A = axes('g_e', [-5, 25], [0, niceUp(k * 1.12, [20, 30, 40, 60, 80, 100, 120, 150, 200, 250, 300])], 'α [°]', 'E = Cl/Cd'); c = A.c;
+  if (ref) path(c, ref.pts.map(p => [p.alpha, p.cl / p.cd]), A.X, A.Y, COL.muted, 1.5, [2, 3]);
+  path(c, pts.map(p => [p.alpha, p.cl / p.cd]), A.X, A.Y, COL.teal, 2.4);
+  dot(c, A.X(pe.alpha), A.Y(k), COL.gold, 4); tag(c, 'E max ' + IT(k, 0), A.X(pe.alpha) + 9, A.Y(k) + 2, COL.gold);
+  dot(c, A.X(P.alpha), A.Y(op.cl / op.cd), COL.ink);
+  c.restore();
+}
+
+function drawPreview() {
+  const cv = $('prev'), dpr = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const g = M.ps.geo, s = Math.min((w - 28) / 1, (h - 14) / 0.36), x0 = (w - s) / 2, y0 = h / 2 + 0.03 * s;
+  const X = x => x0 + x * s, Y = y => y0 - y * s;
+  c.strokeStyle = COL.line2; c.lineWidth = 1; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(1), Y(0)); c.stroke();
+  c.beginPath(); for (let j = 0; j <= g.N; j++) j ? c.lineTo(X(g.X[j]), Y(g.Y[j])) : c.moveTo(X(g.X[j]), Y(g.Y[j]));
+  c.closePath(); c.fillStyle = 'rgba(109,240,210,.10)'; c.fill(); c.strokeStyle = COL.teal; c.lineWidth = 1.6; c.stroke();
+  c.setLineDash([4, 3]); c.strokeStyle = COL.gold; c.lineWidth = 1.2; c.beginPath();
+  for (let k = 0; k <= 60; k++) { const x = k / 60; k ? c.lineTo(X(x), Y(g.yc(x))) : c.moveTo(X(x), Y(g.yc(x))); } c.stroke(); c.setLineDash([]);
+  let xc = 0; for (let k = 0; k <= 200; k++) if (Math.abs(g.yc(k / 200)) > Math.abs(g.yc(xc))) xc = k / 200;
+  if (Math.abs(g.yc(xc)) > 1e-4) { c.beginPath(); c.arc(X(xc), Y(g.yc(xc)), 3, 0, 7); c.fillStyle = COL.gold; c.fill(); }
+}
+
+/* ---------- F. Comandi ------------------------------------------------------ */
+const sync = {};
+function pair(key, onch) {
+  const r = $('r_' + key), n = $('n_' + key);
+  sync[key] = v => { r.value = v; n.value = v; };
+  const h = e => {
+    let v = parseFloat(String(e.target.value).replace(',', '.')); if (!isFinite(v)) { n.value = P[key]; return; }
+    v = clamp(v, +r.min, +r.max); P[key] = v; if (e.target === r) n.value = v; else { r.value = v; n.value = v; }
+    onch(key); save();
+  };
+  r.addEventListener('input', h); n.addEventListener('change', h); sync[key](P[key]);
+}
+function applyNaca(str) {
+  const a = Aero.parseNaca(str), err = $('e_naca');
+  if (!a) { err.textContent = 'Sigla non valida. Scrivi 4 cifre (es. 2412) oppure 5 cifre (es. 23012; linee medie 210–250, 221–251).'; return; }
+  if (a.t < 0.04 || a.t > 0.30) { err.textContent = 'Spessore fuori intervallo: le ultime due cifre devono essere fra 04 e 30.'; return; }
+  err.textContent = '';
+  P.naca = String(str).replace(/[^0-9]/g, ''); P.kind = a.kind; P.t = clamp(a.t * 100, 4, 30);
+  if (a.kind === 4) { P.m = a.m * 100; if (a.m > 0) P.p = clamp(a.p * 100, 10, 90); }
+  $('t_naca').value = P.naca; sync.m(P.m); sync.p(P.p); sync.t(P.t);
+  geometryChanged(); save();
+}
+function setMode(m) {
+  P.mode = m; document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === m ? 'true' : 'false'));
+  const lg = $('legend'); lg.style.display = m === 0 ? 'none' : 'flex';
+  if (m > 0) {
+    const row = palRow(m - 1), cv = $('lg'), c = cv.getContext('2d'), im = c.createImageData(150, 9);
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 150; x++) { const k = Math.round(x / 149 * 255) * 4, o = (y * 150 + x) * 4; im.data[o] = row[k]; im.data[o + 1] = row[k + 1]; im.data[o + 2] = row[k + 2]; im.data[o + 3] = 255; }
+    c.putImageData(im, 0, 0);
+    $('lgA').textContent = ['|V| = 0', 'Cp −3,5', 'orario'][m - 1]; $('lgB').textContent = ['1,9 V∞', '+1,1', 'antiorario'][m - 1];
+  }
+}
+function boot(saved) {
+  restore(saved);
+  if (!saved) { try { restore(JSON.parse(localStorage.getItem('galleria-vento-v1'))); } catch (e) { /* nessuno stato salvato */ } }
+  const qs = /[?&]q=(\w+)/.exec(location.search); if (qs && QUAL[qs[1]]) P.quality = qs[1];
+  const pr = $('presets');
+  for (const n of ['0006', '0012', '0021', '2412', '4412', '4415', '23012', '23112']) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.dataset.n = n; b.addEventListener('click', () => applyNaca(n)); pr.appendChild(b);
+  }
+  pair('m', () => { P.kind = 4; geometryChanged(); }); pair('p', () => { P.kind = 4; geometryChanged(); }); pair('t', geometryChanged);
+  pair('alpha', () => { operating(); if (P.lock) M.lockL = M.q * P.S * M.op.cl; });
+  for (const k of ['V', 'c', 'S', 'z', 'trip']) pair(k, () => conditionsChanged(false));
+  $('t_naca').value = P.naca;
+  $('b_naca').addEventListener('click', () => applyNaca($('t_naca').value));
+  $('t_naca').addEventListener('keydown', e => { if (e.key === 'Enter') applyNaca($('t_naca').value); });
+  const chk = (id, key, fn) => { const el = $(id); el.checked = P[key]; el.addEventListener('change', () => { P[key] = el.checked; fn && fn(); save(); }); };
+  chk('c_smoke', 'smoke'); chk('c_pulse', 'pulse'); chk('c_bl', 'bl', () => { $('keys').style.display = P.bl ? 'flex' : 'none'; drawOverlay(); });
+  chk('c_cp', 'cp', drawOverlay); chk('c_forces', 'forces', drawOverlay);
+  chk('c_lock', 'lock', () => { M.lockL = P.lock ? M.q * P.S * M.op.cl : null; M.lockMiss = false; readouts(); });
+  $('keys').style.display = P.bl ? 'flex' : 'none';
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => { setMode(+b.dataset.m); save(); }));
+  const z = $('r_zoom'); z.value = P.zoom; z.addEventListener('input', () => { P.zoom = +z.value; drawOverlay(); save(); });
+  const q = $('s_quality'); if (q.querySelector('option[value="' + P.quality + '"]')) q.value = P.quality;
+  q.addEventListener('change', () => { P.quality = q.value; if (Sim.ok) alloc(); else setGrid(); drawOverlay(); save(); });
+  const bp = $('b_pause'), setP = v => { paused = v; bp.textContent = v ? 'Avvia' : 'Pausa'; bp.classList.toggle('pri', v); };
+  bp.addEventListener('click', () => setP(!paused)); setP(paused);
+  $('b_reset').addEventListener('click', () => { if (Sim.ok) G.needInit = true; });
+  $('b_full').addEventListener('click', () => { const t = $('tunnel'); try { (document.fullscreenElement ? document.exitFullscreen() : t.requestFullscreen()).catch(() => {}); } catch (e) { /* schermo intero non consentito */ } });
+  $('b_ref').addEventListener('click', () => { M.ref = { name: M.af.name, pts: M.pol.pts.map(p => ({ alpha: p.alpha, cl: p.cl, cd: p.cd })) }; $('o_act').textContent = 'Riferimento fissato: ' + M.af.name + ', Re = ' + sci(M.Re) + '. Compare tratteggiato nei grafici.'; drawCharts(); });
+  $('b_copy').addEventListener('click', () => {
+    const rows = ['alpha_deg;Cl;Cd;Cm;E;x_sep'].concat(M.pol.pts.map(p => [IT(p.alpha, 2), IT(p.cl, 4), IT(p.cd, 5), IT(p.cm, 4), IT(p.cl / p.cd, 2), IT(p.f, 3)].join(';')));
+    const done = ok => { $('o_act').textContent = ok ? 'Polare copiata negli appunti (' + M.pol.pts.length + ' righe, separatore «;»).' : 'Copia non consentita dal browser.'; };
+    try { navigator.clipboard.writeText(rows.join('\n')).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+  });
+  setGrid(); setMode(P.mode);
+  geometryChanged();
+  glInit();
+  new ResizeObserver(() => { sizeCanvases(); drawCharts(); drawPreview(); }).observe($('tunnel'));
+  window.addEventListener('resize', () => { drawCharts(); drawPreview(); });
+  $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); Sim.ok = false; });
+  $('gl').addEventListener('webglcontextrestored', () => { G.fb = null; glInit(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { drawOverlay(); drawCharts(); });
+  if (window.katex) document.querySelectorAll('.tex').forEach(el => { try { katex.render(el.textContent, el, { displayMode: true, throwOnError: false }); } catch (e) { /* formula lasciata in chiaro */ } });
+  sizeCanvases();
+  requestAnimationFrame(frame);
+  window.__gdv = { P, M, Sim, G, advance, render, updateMask, initFields };
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => P);
+if (hot && hot.ready) hot.ready(d => boot(d && d.naca ? d : null)); else boot(hot && hot.data && hot.data.naca ? hot.data : null);
+
+</script>
+</body>
+</html>
